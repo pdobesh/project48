@@ -11,18 +11,21 @@ one pull request (section 2, "Order"). Working folder: `C:\pokusy\project48`.
 Repository: not created yet. Planned: `pdobesh/project48`, **public**, same rules as `project45`.
 Brief: version 2 (replaces the version of 13 December).
 
-Progress (2026-12-16, no commit yet, nothing applied): written with tests, without AWS:
-- Phase 1: skeleton, `CLAUDE.md`, `README.md`, guard rails, security agent, `checks.yml`; the four
-  new roles and the changes to `rl-apply`, `rl-plan`, `rl-gateway-cases` with their tests in
-  `bootstrap/tests/roles.tftest.hcl` (golden files: see the open items). Open: `rl-operator` part.
+Progress (2026-12-16; repository created and protected by `main-protection`; nothing applied).
+Written with tests, without AWS:
+- Phase 1: skeleton, `CLAUDE.md`, `README.md`, guard rails, security agent, `checks.yml` (runs
+  `terraform test` for `bootstrap/`, `infra/` and `infra-approval/`); the four new roles and the
+  changes to `rl-apply`, `rl-plan` (also reads the audit records, for `tools/audit_pack.py`),
+  `rl-gateway-cases`, with golden files and rules in `bootstrap/tests/roles.tftest.hcl`.
+  Open: the `rl-operator` part (step 3), after Brief 7's role is in this tree.
 - Phase 2: `rl-runbook`, `approval/ssm_rules.py`, `approval/tests/test_ssm_documents.py` (8 broken
-  fixtures), `shellcheck` clean. Open: `tools/check_ssm_docs.py`.
+  fixtures), `shellcheck` clean, `tools/check_ssm_docs.py` for the deployed copy.
 - Phase 3: the definition (45 states), the graph test (26 mutations, all found), the four
   functions, `rl_common` additions, `infra-approval/` with 9 mocked `terraform test` runs.
 - Phase 4 code: `submit_proposal` and its tool schema with tests. Open: targets, Cedar (Session B).
 - Phase 5: `tools/approve.py` with tests (same hash as the workflow; markers for ESC, CR, bidi).
-- Open in this session: golden files of the changed roles; `docs/oversight.md`, ADR 0008,
-  `tools/audit_pack.py`, `tools/check_ssm_docs.py`.
+- Phase 7, the parts without runs: `docs/oversight.md`, ADR 0008, `tools/audit_pack.py`. Open:
+  the README run table and the session cost (after Phase 6).
 
 Plan written 2026-12-14, revised 2026-12-16 after Briefs 5b, 6 and 7 appeared. Facts marked
 *(checked <date>)* were read on that day: AWS documentation, the read-only profile `default`,
