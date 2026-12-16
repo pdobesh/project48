@@ -22,6 +22,10 @@ Written with tests, without AWS:
   fixtures), `shellcheck` clean, `tools/check_ssm_docs.py` for the deployed copy.
 - Phase 3: the definition (45 states), the graph test (26 mutations, all found), the four
   functions, `rl_common` additions, `infra-approval/` with 9 mocked `terraform test` runs.
+- Checked against AWS read-only (2026-12-16, `claude-ro`): `tools/check_state_machine.py`
+  (ValidateStateMachineDefinition: OK, 0 diagnostics; a broken JSONata expression, a dangling
+  `Next` and an unknown field are each found) and `tools/check_golden.py` (Access Analyzer: 0
+  findings on 9 roles; 90 of 90 simulated pairs as expected, 52 of them for Brief 8).
 - Phase 4 code: `submit_proposal` and its tool schema with tests. Open: targets, Cedar (Session B).
 - Phase 5: `tools/approve.py` with tests (same hash as the workflow; markers for ESC, CR, bidi).
 - Phase 7, the parts without runs: `docs/oversight.md`, ADR 0008, `tools/audit_pack.py`. Open:
@@ -325,7 +329,7 @@ README table and cost; "one person holds every role here: role separation is sho
 | `release-deleted-file` truncates a file it should not | Fixed prefixes and size limit in the document; dry run lists candidates; no input from the proposal. |
 | The task token leaks (table, execution history) | Not a secret, and nothing claims it is. The control is who holds `SendTaskSuccess`. |
 | The exact error name of "invocation does not exist" | Both spellings in the `Retry`; confirmed on the first run. |
-| JSONata details (top-level `Assign` in a Choice, undefined variables) | `Init` assigns every variable; defaults go through `Pass` states; the owner's first apply validates the definition. |
+| JSONata details (top-level `Assign` in a Choice, undefined variables) | `Init` assigns every variable; defaults go through `Pass` states; `tools/check_state_machine.py` validates the syntax before the apply. Expressions evaluated on data are first seen in the runs. |
 | The timeout stays at 120 s after run 5 | `terraform test` asserts the default; Phase 6 ends with a clean plan. |
 | One person holds every role | Stated in the README; MFA on `rl-approver` separates the human from the tools on the laptop. |
 | AgentCore tool schemas carry no `null`, `enum` or `const` | `gateway/functions/proposal/tool.json` declares the nullable fields as strings; the function checks schema 2 in full. If the gateway refuses a `null` input, the first Phase 4 run shows it. |

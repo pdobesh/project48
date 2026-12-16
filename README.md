@@ -82,7 +82,7 @@ ends in "no action", with an audit record that says which.
 | `evals/` | Evaluation runs, metrics, gates against `evals/baseline.json`, the CI replay step, baseline rules, injection check |
 | `cases/`, `casegen/` | 15 synthetic cases and the generator that builds them from `casegen/specs/` |
 | `recordings/v1/`, `results/agent/v1/` | The Brief 5 live run: recordings as recorded, results migrated to schema 2 |
-| `tools/` | `apply.py`, `probe_ai.py` and `upload_evidence.py` (owner), `update_golden.py`, `check_golden.py`, `migrate_v2.py`, `build_runbook_map.py`, `package_lambda.py` |
+| `tools/` | `apply.py`, `probe_ai.py` and `upload_evidence.py` (owner), `update_golden.py`, `check_golden.py`, `check_state_machine.py`, `migrate_v2.py`, `build_runbook_map.py`, `package_lambda.py` |
 | `docs/adr/` | Architecture decisions |
 | `.github/workflows/` | `terraform.yml` and `python.yml`; neither has AWS access |
 
@@ -135,7 +135,9 @@ X3). Each is replaced by swapping files, not code.
 ## Checks with the read-only profile (local)
 
 ```powershell
-python tools/check_golden.py       # Access Analyzer validation + IAM policy simulator on the golden files
+python tools/check_golden.py         # Access Analyzer validation + IAM policy simulator on the golden files (90 pairs)
+python tools/check_state_machine.py  # Step Functions validation of the rendered rl-approval definition
+python tools/check_ssm_docs.py       # after the apply: the deployed rl-* documents against the repository
 ```
 
 ## Calls to the cases gateway (local)
