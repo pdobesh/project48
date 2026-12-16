@@ -84,7 +84,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [bootstrap, infra-approval]
+        # infra/ reads bootstrap/'s golden files, so a role change can break it: it belongs in the
+        # required check too, not only in terraform.yml.
+        module: [bootstrap, infra, infra-approval]
     defaults:
       run:
         working-directory: ${{ matrix.module }}
