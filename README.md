@@ -1,0 +1,153 @@
+# project48 — Human approval and audit trail
+
+A proposal from the triage agent becomes a change request. A human sees the evidence and approves or
+rejects it. Only an approved, pre-defined runbook step runs on the node, run by a workflow role and
+never by the agent, and every state leaves a record in a bucket with Object Lock. Region
+`eu-north-1`, AWS Free plan account. Brief 8 of the reliability lab series.
+
+The plan and all decisions are in [PLAN.md](PLAN.md). The tree started as a copy of `project47` at
+`ba1c969` (= `project46` at `6a35da8`); everything about Briefs 5 to 7 below comes from there.
+
+Status (2026-12-16): Phases 1 to 3 and 5 are written as code with tests, without AWS: the runbook
+document and its parameter test, the workflow definition and its graph test, the four workflow
+functions, the audit records, `tools/approve.py`, and the root `infra-approval/` with a mocked
+`terraform test`. Nothing is applied yet. The roles in `bootstrap/` (Phase 1 step 2), the gateway
+targets and Cedar (Phase 4, after Brief 6 Session B) and the runs (Phase 6, after Briefs 3, 4 and 7)
+are open.
+
+**One person holds every role here.** The owner proposes (through the agent), deploys and approves.
+The separation of roles is shown, not practised; MFA on `rl-approver` keeps the approval a human step.
+
+## Brief 8 in this tree
+
+| Path | What |
+|---|---|
+| `infra-approval/` | Root module of Brief 8: document `rl-runbook`, table `rl-proposals`, audit bucket, the four functions, state machine `rl-approval`; tests with a mocked provider |
+| `infra-approval/ssm/rl-runbook.yaml` | The only document the workflow sends: `Step` and `Mode`, both closed lists |
+| `infra-approval/statemachine/rl-approval.asl.json` | The workflow (JSONata), rendered by `templatefile()` |
+| `approval/` | The workflow functions (`validate`, `register`, `check`, `record`), the SSM document rules, and the tests: graph, SSM parameters, functions |
+| `gateway/functions/proposal/` | `submit_proposal`, the tool of both gateways (Phase 4), and its tool schema |
+| `rl_common/` (new modules) | `runbook` (step map), `proposal` (schema 2 without jsonschema, change request rules, execution name), `evidence_store`, `render`, `sanitize`, `audit` |
+| `tools/approve.py` | `list`, `show`, `approve --shown <sha256> --reason`, `reject --reason` (owner, profile `rl-approver`) |
+| `tools/build_case_index.py` | Evidence ID -> case key, packed into the Lambda zips |
+| `.github/workflows/checks.yml` | The required check: graph test, SSM test, every unit test, shellcheck, `terraform test`; no path filter, no AWS |
+
+### Checks without AWS
+
+```powershell
+python -m pytest approval/tests/test_state_machine_graph.py   # SendExecute only behind every gate; 26 mutations must fail
+python -m pytest approval/tests/test_ssm_documents.py         # every rl-* parameter closed, content from ssm/<name>.yaml
+python -m pytest                                              # everything in pytest.ini
+python -m approval.ssm_rules extract .scratch/ssm; shellcheck -s sh -S style .scratch/ssm/*.sh
+python tools/package_lambda.py approval                       # build/lambda/rl-approval.zip
+cd infra-approval; terraform init -backend=false; terraform test; cd ..
+```
+
+### Approving (owner only, after Phase 4)
+
+```powershell
+python tools/approve.py list
+python tools/approve.py show <proposal id>            # evidence, policy result, the agent's text, then sha256
+python tools/approve.py approve <proposal id> --shown <sha256> --reason "<why>"
+python tools/approve.py reject <proposal id> --reason "<why>"
+```
+
+An approval with a `--shown` that is not the hash of what the workflow rendered executes nothing. A
+`dev` proposal never gets past its dry run. A timeout, a rejection, an error or a disabled kill switch
+ends in "no action", with an audit record that says which.
+
+## From Briefs 5 to 7
+
+| Path | What |
+|---|---|
+| `bootstrap/` | Every IAM role of the brief, applied by the owner as the admin identity |
+| `bootstrap/policies/` | One policy template per role, and why each pattern is what it is |
+| `bootstrap/tests/` | Mocked-provider tests and the golden file of every role |
+| `infra/` | The lab's resources, applied by the owner as `rl-apply`: the evidence and artifacts buckets (golden files in `infra/tests/golden/`) and the cases gateway (`gateways.tf`) |
+| `infra/modules/tool-gateway/` | One gateway (`AWS_IAM`, MCP), its Lambda target, the function and its log group; used once per gateway |
+| `gateway/` | The tool schema (`tools.schema.json`), the tool functions (`functions/`), stand-in alert rules and runbooks, and their tests |
+| `rl_common/` | Shared by the tool functions, the agent and the evaluation: proposal schema 2, redaction, the policy table, evidence IDs, tool error bodies |
+| `agent/` | The Brief 5 triage agent on schema 2: Converse loop (`local.py`), evidence tools, answer checks, Bedrock record and replay; the MCP client of the gateways (`mcp_client.py`) |
+| `results/gateway/` | Saved gateway checks, masked: the smoke test and the IAM denial |
+| `requirements-agent.txt` | Hashed dependencies for live runs (MCP client, agent); never installed in CI |
+| `evals/` | Evaluation runs, metrics, gates against `evals/baseline.json`, the CI replay step, baseline rules, injection check |
+| `cases/`, `casegen/` | 15 synthetic cases and the generator that builds them from `casegen/specs/` |
+| `recordings/v1/`, `results/agent/v1/` | The Brief 5 live run: recordings as recorded, results migrated to schema 2 |
+| `tools/` | `apply.py`, `probe_ai.py` and `upload_evidence.py` (owner), `update_golden.py`, `check_golden.py`, `migrate_v2.py`, `build_runbook_map.py`, `package_lambda.py` |
+| `docs/adr/` | Architecture decisions |
+| `.github/workflows/` | `terraform.yml` and `python.yml`; neither has AWS access |
+
+## Roles so far
+
+| Role | Who assumes it | May do |
+|---|---|---|
+| `rl-plan` | the owner's read-only user | read what `bootstrap/` and `infra/` manage, read their state |
+| `rl-apply` | the owner's admin user | create and change the lab's buckets, Lambda functions, gateways, policy engine, policies, log deliveries, kill switch; `iam:PassRole` on `role/rl/*` to Lambda, AgentCore and Step Functions only; Brief 8: the state machine, the proposal table, the audit bucket (the only role that may bypass its lock), `rl-runbook` |
+| `rl-triage` | the owner's read-only user | invoke Nova Lite; invoke the cases gateway, nothing else |
+| `rl-tool-cases` | Lambda | read `cases/*` in the evidence bucket |
+| `rl-gateway-cases` | AgentCore, for its own gateway only | invoke `rl-tool-cases` and `rl-proposal-dev`, ask the policy engine |
+| `rl-approval-flow` | Step Functions, for `rl-approval` only | invoke the four workflow functions; send `rl-runbook`, and nothing else, to instances tagged `Project`; read the command result |
+| `rl-approval-fn` | Lambda (`rl-approval-*`) | write the proposal table, write audit records under `audit/`, read evidence and the kill switch, find the lab instance |
+| `rl-proposal-fn` | Lambda (`rl-proposal-*`) | start and count `rl-approval` executions, read evidence and the kill switch |
+| `rl-approver` | the owner's approval user, with an MFA code younger than 15 minutes | `SendTaskSuccess` and `SendTaskFailure` (on `"*"`: they have no resource type), read proposals and evidence |
+
+## Checks without AWS (CI and local)
+
+```powershell
+cd bootstrap
+terraform init -backend=false
+terraform test                     # golden files, wildcard rules, trust policies
+cd ..\infra
+terraform init -backend=false
+terraform test                     # bucket golden files, TLS and key rules; gateway, target and function settings
+cd ..
+python tools/update_golden.py      # after a policy change: rewrite the golden files, then review the diff
+python tools/update_golden.py --module infra
+python tools/upload_evidence.py --dry-run --all   # the keys an upload would write; no AWS
+python tools/build_runbook_map.py  # alert -> runbook map from the stand-in rules
+python tools/package_lambda.py cases   # build/lambda/rl-tool-cases.zip, reproducible; prints its hash
+python -m casegen.build --check    # the cases match their specs
+python -m pytest                   # the folders in pytest.ini
+python -m evals.ci                 # replay the latest recordings and gate them (archive only until Phase A7)
+python tools/migrate_v2.py --check # nothing left on proposal schema 1
+```
+
+## Stand-ins
+
+Briefs 1 to 4 were not done, so some inputs of this brief are stand-ins (PLAN.md, decisions X1 to
+X3). Each is replaced by swapping files, not code.
+
+| Stand-in | Replaced by | Where |
+|---|---|---|
+| Alert rules with `runbook_url` | the alert rules of Briefs 3 and 4 | `gateway/alert_rules.sample.yaml`; `tools/build_runbook_map.py --rules` |
+| Four runbooks | the runbooks of Briefs 3 and 4 | `gateway/runbooks/`; `--runbooks` and `--base-url` |
+| Recorded evidence | the evidence of Briefs 3 and 4 | `cases/` (synthetic, ADR 0002), uploaded as `cases/<cNNN>/` |
+
+## Checks with the read-only profile (local)
+
+```powershell
+python tools/check_golden.py       # Access Analyzer validation + IAM policy simulator on the golden files
+```
+
+## Calls to the cases gateway (local)
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install --require-hashes -r requirements-agent.txt
+cd infra; terraform output -json cases_gateway; cd ..   # as rl-plan; gateway_url is never committed
+$env:RL_CASES_GATEWAY_URL = "<gateway_url>"
+.venv\Scripts\python.exe -m agent.mcp_client --smoke --save                           # as rl-triage
+.venv\Scripts\python.exe -m agent.mcp_client --expect-denied --profile default --save # must be refused
+```
+
+## Probe and apply (owner only)
+
+```powershell
+python tools/probe_ai.py --profile tf-admin   # Phase A1, before the first apply; account ID masked in the output
+python tools/apply.py bootstrap    # as tf-admin; prints the ~/.aws/config blocks afterwards
+python tools/apply.py infra        # as rl-apply (from Phase A3 on); builds the Lambda zips first
+python tools/upload_evidence.py --all   # as rl-apply, after the A3 apply
+```
+
+`apply.py` applies only a clean checkout of `origin/main`, refuses a plan that destroys or replaces
+anything unless `--allow-destroy` is given, and asks you to type `apply`.

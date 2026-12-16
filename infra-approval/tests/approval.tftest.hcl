@@ -1,0 +1,210 @@
+# Runs with a mocked provider: no AWS credentials, no network calls to AWS. CI runs it on every PR
+# (checks.yml). "apply" here applies to the mock only; it gives computed values such as ARNs.
+
+mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "111122223333"
+      arn        = "arn:aws:iam::111122223333:user/reader"
+      user_id    = "reader"
+    }
+  }
+
+  override_resource {
+    target = aws_ssm_document.runbook
+    values = {
+      hash = "abababababababababababababababababababababababababababababababab"
+    }
+  }
+}
+
+# The zip is built only before a real plan (python tools/package_lambda.py approval).
+variables {
+  approval_package = "tests/fixtures/package.placeholder"
+}
+
+run "state_machine_is_standard_and_pinned" {
+  command = apply
+
+  assert {
+    condition     = output.approval_documents.state_machine.type == "STANDARD"
+    error_message = "Express has no task token: the type must be STANDARD (decision W1)."
+  }
+
+  assert {
+    condition     = output.approval_documents.state_machine.role_arn == "arn:aws:iam::111122223333:role/rl/rl-approval-flow"
+    error_message = "The state machine runs as rl-approval-flow, the only role that may send rl-runbook."
+  }
+
+  assert {
+    condition     = output.approval_documents.state_machine.definition.QueryLanguage == "JSONata" && output.approval_documents.state_machine.definition.StartAt == "Init"
+    error_message = "The rendered definition is the JSONata graph that starts at Init."
+  }
+
+  assert {
+    condition     = output.approval_documents.state_machine.definition.States.WaitForDecision.TimeoutSeconds == 1800
+    error_message = "The default approval timeout is 1800 seconds (decision W2); run 5 must not leave 120 behind."
+  }
+
+  assert {
+    condition = alltrue([
+      for name in ["SendDryRun", "SendExecute", "SendVerify"] :
+      output.approval_documents.state_machine.definition.States[name].Arguments.DocumentName == "rl-runbook" &&
+      output.approval_documents.state_machine.definition.States[name].Arguments.DocumentHash == "abababababababababababababababababababababababababababababababab" &&
+      output.approval_documents.state_machine.definition.States[name].Arguments.DocumentHashType == "Sha256"
+    ])
+    error_message = "Every SendCommand names rl-runbook and is pinned to the hash of the deployed version (decision R4)."
+  }
+
+  assert {
+    condition = alltrue([
+      for state in values(output.approval_documents.state_machine.definition.States) :
+      contains(values(output.approval_documents.functions)[*].arn, state.Arguments.FunctionName)
+      if try(state.Arguments.FunctionName, null) != null
+    ])
+    error_message = "Every Lambda state calls one of the four rl-approval functions."
+  }
+}
+
+run "runbook_is_loaded_from_its_file" {
+  command = plan
+
+  assert {
+    condition     = output.approval_documents.runbook.content == file("ssm/rl-runbook.yaml")
+    error_message = "The document content is file(ssm/rl-runbook.yaml), the file the SSM tests check."
+  }
+
+  assert {
+    condition     = output.approval_documents.runbook.type == "Command" && output.approval_documents.runbook.format == "YAML" && output.approval_documents.runbook.name == "rl-runbook"
+    error_message = "rl-runbook is a YAML Command document."
+  }
+}
+
+run "audit_bucket_is_locked_private_and_tls_only" {
+  command = plan
+
+  assert {
+    condition     = output.approval_documents.audit.object_lock_enabled == true && output.approval_documents.audit.force_destroy == false
+    error_message = "Object Lock is set at creation, and force_destroy stays off unless the lab is being removed."
+  }
+
+  assert {
+    condition     = output.approval_documents.audit.versioning == "Enabled"
+    error_message = "Object Lock needs versioning."
+  }
+
+  assert {
+    condition     = output.approval_documents.audit.retention.mode == "GOVERNANCE" && output.approval_documents.audit.retention.days == 7
+    error_message = "Default retention: governance mode, audit_retention_days (7)."
+  }
+
+  assert {
+    condition     = alltrue(values(output.approval_documents.audit.public_access_block))
+    error_message = "All four public access block settings are true."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in output.approval_documents.audit.policy.Statement :
+      s.Effect == "Deny" && s.Principal == "*" && contains(flatten([s.Action]), "s3:BypassGovernanceRetention") &&
+      contains(flatten([s.Action]), "s3:DeleteObjectVersion") && contains(flatten([s.Action]), "s3:DeleteObject") &&
+      s.Condition.ArnNotEquals["aws:PrincipalArn"] == "arn:aws:iam::111122223333:role/rl-apply"
+    ])
+    error_message = "Only rl-apply may bypass the retention or delete (decision U1)."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in output.approval_documents.audit.policy.Statement :
+      s.Effect == "Deny" && s.Principal == "*" && flatten([s.Action]) == ["s3:PutObject"] &&
+      try(s.Condition.ArnNotEquals["aws:PrincipalArn"], "") == "arn:aws:iam::111122223333:role/rl/rl-approval-fn"
+    ])
+    error_message = "Only rl-approval-fn may write audit records (decision U2)."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in output.approval_documents.audit.policy.Statement :
+      s.Effect == "Deny" && try(s.Condition.Bool["aws:SecureTransport"], "") == "false"
+    ])
+    error_message = "The audit bucket refuses requests without TLS."
+  }
+
+  assert {
+    condition     = alltrue([for s in output.approval_documents.audit.policy.Statement : s.Effect == "Deny"])
+    error_message = "The bucket policy only denies; access comes from the role policies in bootstrap/."
+  }
+}
+
+run "functions_follow_the_zip_layout" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for key, f in output.approval_documents.functions :
+      f.name == "rl-approval-${key}" && f.handler == "approval.${key}.lambda_handler" && f.runtime == "python3.12" &&
+      f.role == "arn:aws:iam::111122223333:role/rl/rl-approval-fn"
+    ])
+    error_message = "Four functions rl-approval-<op>, handler approval.<op>.lambda_handler, Python 3.12, role rl-approval-fn."
+  }
+
+  assert {
+    condition     = toset(keys(output.approval_documents.functions)) == toset(["validate", "register", "check", "record"])
+    error_message = "Exactly the four functions of decision W7."
+  }
+
+  assert {
+    condition     = output.approval_documents.functions["check"].environment.KILL_SWITCH == "/rl/agent/enabled" && output.approval_documents.functions["record"].environment.AUDIT_BUCKET == "rl-audit-111122223333-eu-north-1"
+    error_message = "check reads the Brief 6 kill switch; record writes to the audit bucket."
+  }
+
+  assert {
+    condition     = output.approval_documents.table.name == "rl-proposals" && output.approval_documents.table.hash_key == "proposal_id" && output.approval_documents.table.billing == "PAY_PER_REQUEST"
+    error_message = "The proposal table: rl-proposals, key proposal_id, on demand."
+  }
+}
+
+run "a_shorter_timeout_reaches_the_definition" {
+  command = apply
+
+  variables {
+    approval_timeout_seconds = 120
+  }
+
+  assert {
+    condition     = output.approval_documents.state_machine.definition.States.WaitForDecision.TimeoutSeconds == 120
+    error_message = "approval_timeout_seconds sets the WaitForDecision timeout."
+  }
+}
+
+run "rejects_a_timeout_below_one_minute" {
+  command = plan
+  variables {
+    approval_timeout_seconds = 30
+  }
+  expect_failures = [var.approval_timeout_seconds]
+}
+
+run "rejects_a_timeout_above_one_hour" {
+  command = plan
+  variables {
+    approval_timeout_seconds = 7200
+  }
+  expect_failures = [var.approval_timeout_seconds]
+}
+
+run "rejects_a_retention_of_zero_days" {
+  command = plan
+  variables {
+    audit_retention_days = 0
+  }
+  expect_failures = [var.audit_retention_days]
+}
+
+run "a_missing_package_stops_the_plan" {
+  command = plan
+  variables {
+    approval_package = "tests/fixtures/missing.zip"
+  }
+  expect_failures = [var.approval_package]
+}

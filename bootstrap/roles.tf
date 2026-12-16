@@ -1,0 +1,210 @@
+# Every IAM role of Briefs 6 and 8, applied by the owner as the admin identity (PLAN.md, decision I1;
+# Brief 8 decision G2 adds rl-approval-flow, rl-approval-fn, rl-proposal-fn and rl-approver).
+#
+# One rule per role: exactly one inline policy, named like the role, rendered from
+# policies/<role>.json.tftpl; no managed policy; the exclusive resources remove anything added
+# outside Terraform. tests/roles.tftest.hcl compares every rendered role with
+# tests/golden/<role>.json and checks the wildcard rules.
+#
+# Templates take only the scalar placeholders in local.template_vars, written as ${name}. The
+# account ID comes from the caller identity, so no account ID is in Git.
+
+data "aws_caller_identity" "current" {}
+
+locals {
+  partition  = "aws"
+  account_id = data.aws_caller_identity.current.account_id
+
+  template_vars = {
+    partition       = local.partition
+    region          = var.region
+    account_id      = local.account_id
+    model_id        = var.model_id
+    project_tag     = var.project_tag
+    state_bucket    = var.state_bucket != "" ? var.state_bucket : "tfstate-${local.account_id}-${var.region}"
+    state_prefix    = "project46"
+    evidence_bucket = "rl-evidence-${local.account_id}-${var.region}"
+    # Brief 8 (project48, PLAN.md decision G2)
+    approval_state_key = "project48/infra-approval"
+    state_machine      = "rl-approval"
+    proposal_table     = "rl-proposals"
+    audit_bucket       = "rl-audit-${local.account_id}-${var.region}"
+  }
+
+  # --- trust policies -------------------------------------------------------------------------
+
+  trust_readers = {
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "OwnerReadOnlyIdentities"
+      Effect    = "Allow"
+      Principal = { AWS = var.reader_principal_arns }
+      Action    = "sts:AssumeRole"
+    }]
+  }
+
+  trust_admins = {
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "OwnerAdminIdentities"
+      Effect    = "Allow"
+      Principal = { AWS = var.apply_principal_arns }
+      Action    = "sts:AssumeRole"
+    }]
+  }
+
+  trust_lambda = {
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "LambdaService"
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  }
+
+  # As in the AgentCore Gateway documentation: the service may assume the role only for a gateway
+  # of this account whose ID starts with the gateway's name (IDs are <name>-<suffix>).
+  trust_gateway = {
+    for gateway in ["rl-tools-cases"] : gateway => {
+      Version = "2012-10-17"
+      Statement = [{
+        Sid       = "AgentCoreGateway"
+        Effect    = "Allow"
+        Principal = { Service = "bedrock-agentcore.amazonaws.com" }
+        Action    = "sts:AssumeRole"
+        Condition = {
+          StringEquals = { "aws:SourceAccount" = local.account_id }
+          ArnLike = {
+            "aws:SourceArn" = "arn:${local.partition}:bedrock-agentcore:${var.region}:${local.account_id}:gateway/${gateway}-*"
+          }
+        }
+      }]
+    }
+  }
+
+  # Brief 8: Step Functions may assume rl-approval-flow only for the state machine rl-approval of
+  # this account (the confused-deputy conditions of the Step Functions documentation).
+  trust_states = {
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "StepFunctionsForRlApprovalOnly"
+      Effect    = "Allow"
+      Principal = { Service = "states.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+      Condition = {
+        StringEquals = { "aws:SourceAccount" = local.account_id }
+        ArnLike = {
+          "aws:SourceArn" = "arn:${local.partition}:states:${var.region}:${local.account_id}:stateMachine:rl-approval"
+        }
+      }
+    }]
+  }
+
+  # Brief 8, decision A3: only the owner's approver identities, and only with an MFA code typed in
+  # the last 15 minutes. Without the age limit, MFA session credentials (up to 36 hours) lying on the
+  # laptop could assume the role long after the human typed the code. The AWS CLI with mfa_serial
+  # sends the code with AssumeRole itself, so its age there is close to zero.
+  # claude-ro is a reader principal and can never be one of them (variables.tf).
+  trust_approvers = {
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "HumanApproverWithFreshMfa"
+      Effect    = "Allow"
+      Principal = { AWS = var.approver_principal_arns }
+      Action    = "sts:AssumeRole"
+      Condition = {
+        Bool            = { "aws:MultiFactorAuthPresent" = "true" }
+        NumericLessThan = { "aws:MultiFactorAuthAge" = "900" }
+      }
+    }]
+  }
+
+  # --- the roles --------------------------------------------------------------------------------
+
+  roles = {
+    "rl-plan" = {
+      path        = "/"
+      description = "Brief 6: read what bootstrap/ and infra/ manage, for terraform plan. No writes."
+      trust       = local.trust_readers
+    }
+    "rl-apply" = {
+      path        = "/"
+      description = "Brief 6: apply infra/ (buckets, Lambda, AgentCore gateways and policies). No IAM writes."
+      trust       = local.trust_admins
+    }
+    "rl-triage" = {
+      path        = "/"
+      description = "Evaluation identity: one model, and the cases gateway only."
+      trust       = local.trust_readers
+    }
+    "rl-tool-cases" = {
+      path        = "/rl/"
+      description = "Lambda rl-tool-cases: read recorded evidence under cases/ in the evidence bucket."
+      trust       = local.trust_lambda
+    }
+    "rl-gateway-cases" = {
+      path        = "/rl/"
+      description = "Gateway rl-tools-cases: invoke rl-tool-cases and rl-proposal-dev, ask the policy engine."
+      trust       = local.trust_gateway["rl-tools-cases"]
+    }
+    # Brief 8 (PLAN.md, decision W5). Only rl-approval-flow may send rl-runbook (CLAUDE.md).
+    "rl-approval-flow" = {
+      path        = "/rl/"
+      description = "State machine rl-approval: invoke its four functions, send rl-runbook to the lab instance, read the result."
+      trust       = local.trust_states
+    }
+    "rl-approval-fn" = {
+      path        = "/rl/"
+      description = "Functions rl-approval-*: proposal table, audit records, evidence, kill switch, instance lookup."
+      trust       = local.trust_lambda
+    }
+    "rl-proposal-fn" = {
+      path        = "/rl/"
+      description = "Functions rl-proposal-dev and rl-proposal-live: start and count rl-approval executions, read evidence and kill switch."
+      trust       = local.trust_lambda
+    }
+    # SendTaskSuccess and SendTaskFailure have no resource type in the service authorization
+    # reference, so "*" (with the region condition) is the only way to grant them. Who may assume
+    # this role, with MFA, is the control.
+    "rl-approver" = {
+      path        = "/"
+      description = "Human approver (tools/approve.py): send a task result, read proposals, evidence and executions. MFA required."
+      trust       = local.trust_approvers
+    }
+  }
+}
+
+resource "aws_iam_role" "this" {
+  for_each = local.roles
+
+  name                 = each.key
+  path                 = each.value.path
+  description          = each.value.description
+  max_session_duration = 3600
+  assume_role_policy   = jsonencode(each.value.trust)
+}
+
+# jsondecode checks that the rendered template is valid JSON; jsonencode stores it minified, which
+# keeps rl-apply well inside the 10,240-character limit for inline policies.
+resource "aws_iam_role_policy" "this" {
+  for_each = local.roles
+
+  name   = each.key
+  role   = aws_iam_role.this[each.key].name
+  policy = jsonencode(jsondecode(templatefile("${path.module}/policies/${each.key}.json.tftpl", local.template_vars)))
+}
+
+resource "aws_iam_role_policies_exclusive" "this" {
+  for_each = local.roles
+
+  role_name    = aws_iam_role.this[each.key].name
+  policy_names = [aws_iam_role_policy.this[each.key].name]
+}
+
+resource "aws_iam_role_policy_attachments_exclusive" "this" {
+  for_each = local.roles
+
+  role_name   = aws_iam_role.this[each.key].name
+  policy_arns = []
+}
