@@ -8,12 +8,18 @@ never by the agent, and every state leaves a record in a bucket with Object Lock
 The plan and all decisions are in [PLAN.md](PLAN.md). The tree started as a copy of `project47` at
 `ba1c969` (= `project46` at `6a35da8`); everything about Briefs 5 to 7 below comes from there.
 
-Status (2026-12-16): Phases 1 to 3 and 5 are written as code with tests, without AWS: the runbook
-document and its parameter test, the workflow definition and its graph test, the four workflow
-functions, the audit records, `tools/approve.py`, and the root `infra-approval/` with a mocked
-`terraform test`. Nothing is applied yet. The roles in `bootstrap/` (Phase 1 step 2), the gateway
-targets and Cedar (Phase 4, after Brief 6 Session B) and the runs (Phase 6, after Briefs 3, 4 and 7)
-are open.
+Status (2026-12-16): everything that needs no AWS is written, with tests:
+- the roles in `bootstrap/`;
+- the runbook document and its parameter test;
+- the workflow definition and its graph test;
+- the four workflow functions and the audit records;
+- `tools/approve.py`, `tools/check_ssm_docs.py` and `tools/audit_pack.py`;
+- the root `infra-approval/` with a mocked `terraform test`;
+- [docs/oversight.md](docs/oversight.md) and
+  [ADR 0008](docs/adr/0008-approval-workflow.md).
+
+Nothing is applied yet. Still open: the gateway targets and Cedar (Phase 4, after Brief 6
+Session B) and the runs (Phase 6, after Briefs 3, 4 and 7).
 
 **One person holds every role here.** The owner proposes (through the agent), deploys and approves.
 The separation of roles is shown, not practised; MFA on `rl-approver` keeps the approval a human step.
@@ -30,6 +36,9 @@ The separation of roles is shown, not practised; MFA on `rl-approver` keeps the 
 | `rl_common/` (new modules) | `runbook` (step map), `proposal` (schema 2 without jsonschema, change request rules, execution name), `evidence_store`, `render`, `sanitize`, `audit` |
 | `tools/approve.py` | `list`, `show`, `approve --shown <sha256> --reason`, `reject --reason` (owner, profile `rl-approver`) |
 | `tools/build_case_index.py` | Evidence ID -> case key, packed into the Lambda zips |
+| `tools/check_ssm_docs.py` | The `rl-*` document rules on the documents deployed in the account; deployed content equals the repository file, default version is the latest, not shared (read-only) |
+| `tools/audit_pack.py` | One request's audit records: hash chain, keys, checksums, Object Lock, one version per key; writes a redacted copy for `results/approval/` (profile `rl-plan`) |
+| `docs/oversight.md`, `docs/adr/0008-approval-workflow.md` | What the approver sees and controls, the checklist, the limits; why a task token |
 | `.github/workflows/checks.yml` | The required check: graph test, SSM test, every unit test, shellcheck, `terraform test`; no path filter, no AWS |
 
 ### Checks without AWS
@@ -81,7 +90,7 @@ ends in "no action", with an audit record that says which.
 
 | Role | Who assumes it | May do |
 |---|---|---|
-| `rl-plan` | the owner's read-only user | read what `bootstrap/` and `infra/` manage, read their state |
+| `rl-plan` | the owner's read-only user | read what `bootstrap/`, `infra/` and `infra-approval/` manage, read their state; read the audit records under `audit/` (for `tools/audit_pack.py`) |
 | `rl-apply` | the owner's admin user | create and change the lab's buckets, Lambda functions, gateways, policy engine, policies, log deliveries, kill switch; `iam:PassRole` on `role/rl/*` to Lambda, AgentCore and Step Functions only; Brief 8: the state machine, the proposal table, the audit bucket (the only role that may bypass its lock), `rl-runbook` |
 | `rl-triage` | the owner's read-only user | invoke Nova Lite; invoke the cases gateway, nothing else |
 | `rl-tool-cases` | Lambda | read `cases/*` in the evidence bucket |

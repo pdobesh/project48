@@ -117,6 +117,34 @@
       }
     },
     {
+      "Sid": "AuditRecordsRead",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:GetObjectRetention"
+      ],
+      "Resource": "arn:${partition}:s3:::${audit_bucket}/audit/*",
+      "Condition": {
+        "StringEquals": {
+          "s3:ResourceAccount": "${account_id}"
+        }
+      }
+    },
+    {
+      "Sid": "AuditRecordVersionsList",
+      "Effect": "Allow",
+      "Action": "s3:ListBucketVersions",
+      "Resource": "arn:${partition}:s3:::${audit_bucket}",
+      "Condition": {
+        "StringEquals": {
+          "s3:ResourceAccount": "${account_id}"
+        },
+        "StringLike": {
+          "s3:prefix": "audit/*"
+        }
+      }
+    },
+    {
       "Sid": "LabLogGroupsRead",
       "Effect": "Allow",
       "Action": "logs:ListTagsForResource",
