@@ -27,6 +27,12 @@ R = "eu-north-1"
 GW = f"arn:aws:bedrock-agentcore:{R}:{A}:gateway"
 EVIDENCE = f"arn:aws:s3:::rl-evidence-{A}-{R}"
 STATE = f"arn:aws:s3:::tfstate-{A}-{R}"
+AUDIT = f"arn:aws:s3:::rl-audit-{A}-{R}"
+RUNBOOK = f"arn:aws:ssm:{R}:{A}:document/rl-runbook"
+INSTANCE = f"arn:aws:ec2:{R}:{A}:instance/i-0123456789abcdef0"
+APPROVAL = f"arn:aws:states:{R}:{A}:stateMachine:rl-approval"
+TABLE = f"arn:aws:dynamodb:{R}:{A}:table/rl-proposals"
+KILL_SWITCH = f"arn:aws:ssm:{R}:{A}:parameter/rl/agent/enabled"
 
 
 def ctx(**kv: str) -> list[dict]:
@@ -36,6 +42,7 @@ def ctx(**kv: str) -> list[dict]:
 TAGGED = ctx(**{"aws:RequestTag/Project": "aws-reliability-lab", "aws:RequestedRegion": R})
 OWN = ctx(**{"s3:ResourceAccount": A})  # the bucket belongs to this account
 FOREIGN = ctx(**{"s3:ResourceAccount": "444455556666"})  # a bucket of the same name in another account
+REGION = ctx(**{"aws:RequestedRegion": R})
 
 # (role, action, resource, context, expected decision)
 CASES = [
@@ -77,6 +84,59 @@ CASES = [
     ("rl-gateway-cases", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-tool-cases", [], "allowed"),
     ("rl-gateway-cases", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-tool-live", [], "implicitDeny"),
     ("rl-gateway-cases", "bedrock-agentcore:AuthorizeAction", f"{GW}/rl-tools-live-a1b2c3", [], "implicitDeny"),
+    # Brief 8: only rl-approval-flow sends rl-runbook; only rl-approver answers a task token.
+    ("rl-gateway-cases", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-proposal-dev", [], "allowed"),
+    ("rl-gateway-cases", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-proposal-live", [], "implicitDeny"),
+    ("rl-approval-flow", "ssm:SendCommand", RUNBOOK, [], "allowed"),
+    ("rl-approval-flow", "ssm:SendCommand", f"arn:aws:ssm:{R}:{A}:document/rl-evidence", [], "implicitDeny"),
+    ("rl-approval-flow", "ssm:SendCommand", f"arn:aws:ssm:{R}::document/AWS-RunShellScript", [], "implicitDeny"),
+    ("rl-approval-flow", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"}), "allowed"),
+    ("rl-approval-flow", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "other"}), "implicitDeny"),
+    ("rl-approval-flow", "ssm:SendCommand", INSTANCE, [], "implicitDeny"),
+    ("rl-approval-flow", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-approval-flow", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-approval-record", [], "allowed"),
+    ("rl-approval-flow", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-tool-cases", [], "implicitDeny"),
+    ("rl-approval-fn", "s3:PutObject", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "allowed"),
+    ("rl-approval-fn", "s3:PutObject", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", FOREIGN, "implicitDeny"),
+    ("rl-approval-fn", "s3:PutObject", f"{AUDIT}/other/x.json", OWN, "implicitDeny"),
+    ("rl-approval-fn", "s3:DeleteObject", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "implicitDeny"),
+    ("rl-approval-fn", "s3:BypassGovernanceRetention", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "implicitDeny"),
+    ("rl-approval-fn", "s3:PutObjectRetention", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "implicitDeny"),
+    ("rl-approval-fn", "dynamodb:DeleteItem", TABLE, [], "implicitDeny"),
+    ("rl-approval-fn", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
+    ("rl-approval-fn", "ssm:PutParameter", KILL_SWITCH, [], "implicitDeny"),
+    ("rl-approval-fn", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-proposal-fn", "states:StartExecution", APPROVAL, [], "allowed"),
+    ("rl-proposal-fn", "states:StartExecution", f"arn:aws:states:{R}:{A}:stateMachine:other", [], "implicitDeny"),
+    ("rl-proposal-fn", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-proposal-fn", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
+    ("rl-proposal-fn", "ssm:PutParameter", KILL_SWITCH, [], "implicitDeny"),
+    ("rl-approver", "states:SendTaskSuccess", "*", REGION, "allowed"),
+    ("rl-approver", "states:SendTaskFailure", "*", REGION, "allowed"),
+    ("rl-approver", "states:SendTaskSuccess", "*", ctx(**{"aws:RequestedRegion": "us-east-1"}), "implicitDeny"),
+    ("rl-approver", "states:StartExecution", APPROVAL, [], "implicitDeny"),
+    ("rl-approver", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
+    ("rl-approver", "dynamodb:PutItem", TABLE, [], "implicitDeny"),
+    ("rl-approver", "dynamodb:GetItem", TABLE, [], "allowed"),
+    ("rl-approver", "s3:GetObject", f"{AUDIT}/audit/2026-12-20/live-x/001-decision.json", OWN, "implicitDeny"),
+    ("rl-approver", "ssm:PutParameter", KILL_SWITCH, [], "implicitDeny"),
+    ("rl-triage", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-triage", "states:StartExecution", APPROVAL, [], "implicitDeny"),
+    ("rl-triage", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
+    ("rl-triage", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-proposal-dev", [], "implicitDeny"),
+    ("rl-plan", "s3:GetObject", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "allowed"),
+    ("rl-plan", "s3:GetObject", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", FOREIGN, "implicitDeny"),
+    ("rl-plan", "s3:ListBucketVersions", AUDIT, ctx(**{"s3:ResourceAccount": A, "s3:prefix": "audit/2026-12-20/"}), "allowed"),
+    ("rl-plan", "s3:ListBucketVersions", AUDIT, ctx(**{"s3:ResourceAccount": A, "s3:prefix": "other/"}), "implicitDeny"),
+    ("rl-plan", "s3:PutObject", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "implicitDeny"),
+    ("rl-plan", "s3:BypassGovernanceRetention", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "implicitDeny"),
+    ("rl-plan", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-plan", "states:StartExecution", APPROVAL, [], "implicitDeny"),
+    ("rl-apply", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
+    ("rl-apply", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-apply", "states:StartExecution", APPROVAL, [], "implicitDeny"),
+    ("rl-apply", "s3:PutObject", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "implicitDeny"),
+    ("rl-apply", "s3:BypassGovernanceRetention", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "allowed"),
 ]
 
 
