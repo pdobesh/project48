@@ -71,3 +71,39 @@ variable "approval_notify_email" {
     error_message = "approval_notify_email must be an e-mail address or null."
   }
 }
+
+variable "proposal_package" {
+  description = "Zip of the two submit_proposal functions (one zip, deployed twice), relative to infra-approval/. Build it with python tools/package_lambda.py proposal."
+  type        = string
+  default     = "../build/lambda/rl-proposal.zip"
+
+  validation {
+    condition     = fileexists(var.proposal_package)
+    error_message = "The function package is missing: run python tools/package_lambda.py proposal first."
+  }
+}
+
+variable "gateways" {
+  description = <<-EOT
+    The two tool gateways and the policy engine, created by infra/ (Brief 6). Take the IDs from
+    `terraform output` of infra/: cases_gateway.gateway_id, live_gateway.gateway_id and
+    policy_engine.policy_engine_id. null: the submit_proposal functions are created, but no target
+    and no Cedar permit, so no gateway can reach them. The target and the permit of a gateway come
+    together: a gateway in ENFORCE denies the new tool until its permit exists.
+  EOT
+  type = object({
+    cases_gateway_id = string
+    live_gateway_id  = string
+    policy_engine_id = string
+  })
+  default = null
+
+  validation {
+    condition = var.gateways == null || (
+      can(regex("^rl-tools-cases-[a-z0-9]{10}$", var.gateways.cases_gateway_id)) &&
+      can(regex("^rl-tools-live-[a-z0-9]{10}$", var.gateways.live_gateway_id)) &&
+      can(regex("^rl_tools-[a-z0-9]{10}$", var.gateways.policy_engine_id))
+    )
+    error_message = "gateways: cases_gateway_id is rl-tools-cases-<10 characters>, live_gateway_id is rl-tools-live-<10 characters>, policy_engine_id is rl_tools-<10 characters>."
+  }
+}

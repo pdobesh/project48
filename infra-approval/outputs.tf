@@ -63,3 +63,36 @@ output "approval_documents" {
     }
   }
 }
+
+output "proposal_documents" {
+  description = "The submit_proposal functions, targets and Cedar statements as the plan sees them (Phase 4)."
+  value = {
+    functions = {
+      for key, f in aws_lambda_function.proposal : key => {
+        name        = f.function_name
+        role        = f.role
+        handler     = f.handler
+        environment = f.environment[0].variables
+      }
+    }
+    targets = {
+      for key, t in aws_bedrockagentcore_gateway_target.proposal : key => {
+        name               = t.name
+        gateway_identifier = t.gateway_identifier
+        lambda_arn         = t.target_configuration[0].mcp[0].lambda[0].lambda_arn
+        tool_name          = t.target_configuration[0].mcp[0].lambda[0].tool_schema[0].inline_payload[0].name
+        properties = {
+          for p in t.target_configuration[0].mcp[0].lambda[0].tool_schema[0].inline_payload[0].input_schema[0].property :
+          p.name => { type = p.type, required = p.required, items = [for i in p.items : i.type] }
+        }
+      }
+    }
+    policies = {
+      for key, p in aws_bedrockagentcore_policy.proposal : key => {
+        policy_engine_id = p.policy_engine_id
+        validation_mode  = p.validation_mode
+        statement        = p.definition[0].cedar[0].statement
+      }
+    }
+  }
+}

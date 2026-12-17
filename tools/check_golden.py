@@ -181,6 +181,8 @@ CASES = [
     ("rl-tool-live", "s3:GetObject", f"{EVIDENCE}/cases/c001/node_disk.txt", OWN, "implicitDeny"),
     ("rl-gateway-live", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-tool-live", [], "allowed"),
     ("rl-gateway-live", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-tool-cases", [], "implicitDeny"),
+    ("rl-gateway-live", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-proposal-live", [], "allowed"),
+    ("rl-gateway-live", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-proposal-dev", [], "implicitDeny"),
     ("rl-gateway-live", "bedrock-agentcore:AuthorizeAction", f"{GW}/rl-tools-live-a1b2c3", [], "allowed"),
     ("rl-gateway-live", "bedrock-agentcore:AuthorizeAction", f"{GW}/rl-tools-cases-a1b2c3", [], "implicitDeny"),
     ("rl-agent", "bedrock-agentcore:InvokeGateway", f"{GW}/rl-tools-cases-a1b2c3d4e5", [], "allowed"),

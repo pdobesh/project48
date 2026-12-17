@@ -294,6 +294,23 @@ run "dangerous_actions_stay_where_they_belong" {
     error_message = "lambda:InvokeFunction belongs to the gateway roles and, for the four workflow functions, to rl-approval-flow."
   }
 
+  # Brief 8, decision P1: each gateway role invokes its own tool function and its own submit_proposal
+  # function, never the other gateway's. The origin of a proposal follows from the function.
+  assert {
+    condition = alltrue(flatten([
+      for role, functions in {
+        "rl-gateway-cases" = ["rl-tool-cases", "rl-proposal-dev"]
+        "rl-gateway-live"  = ["rl-tool-live", "rl-proposal-live"]
+        } : [
+        for name, policy in output.role_documents[role].inline_policies : [
+          for s in policy.Statement : sort(distinct([for r in flatten([s.Resource]) : regex("function:(.+)$", r)[0]])) == sort(functions)
+          if contains(flatten([s.Action]), "lambda:InvokeFunction")
+        ]
+      ]
+    ]))
+    error_message = "rl-gateway-cases invokes rl-tool-cases and rl-proposal-dev; rl-gateway-live invokes rl-tool-live and rl-proposal-live; nothing else."
+  }
+
   # Brief 8: who may decide, start, write the audit record and bypass its lock.
   assert {
     condition = alltrue(flatten([
