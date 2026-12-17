@@ -627,3 +627,25 @@ run "rejects_inference_profile_id" {
   }
   expect_failures = [var.model_id]
 }
+
+# Brief 8, decision A3: MFA on rl-approver is the default. Turning it off is the owner's explicit choice
+# (variable approver_require_mfa, set only in the gitignored tfvars). It changes the one trust statement
+# and nothing else (the golden files of the default mode show the rest): the principals stay exactly
+# approver_principal_arns, and the statement's name says which mode is in force.
+run "approver_without_mfa_is_explicit_and_changes_only_the_trust_statement" {
+  command = plan
+
+  variables {
+    approver_require_mfa = false
+  }
+
+  assert {
+    condition = jsonencode(output.role_documents["rl-approver"].trust_policy.Statement) == jsonencode([{
+      Action    = "sts:AssumeRole"
+      Effect    = "Allow"
+      Principal = { AWS = ["arn:aws:iam::111122223333:user/approver"] }
+      Sid       = "ApproverWithoutMfa"
+    }])
+    error_message = "Without MFA the role still trusts exactly approver_principal_arns, in one statement named ApproverWithoutMfa."
+  }
+}

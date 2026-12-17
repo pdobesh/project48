@@ -15,7 +15,9 @@ One person holds every role.
 - **Workflow:** a Standard Step Functions state machine `rl-approval`. It waits for the decision
   with `lambda:invoke.waitForTaskToken`, with a timeout (30 minutes by default, no retry). The
   approver answers with `SendTaskSuccess` or `SendTaskFailure` from `tools/approve.py`, as the role
-  `rl-approver`. That role needs an MFA code less than 15 minutes old.
+  `rl-approver`. By default that role needs an MFA code less than 15 minutes old (variable
+  `approver_require_mfa`, default true). The owner turned it off for this lab (2026-12-17); see
+  `docs/oversight.md`, which says what that costs.
 - **Gates in the graph:** after the decision, the workflow sends anything only if:
   - the decision is an approval;
   - the hash matches;
@@ -76,4 +78,4 @@ One person holds every role.
 - Step Functions Standard and the record functions stay inside the Free plan at lab volume
   (PLAN.md, section 8).
 - `SendTaskSuccess` and `SendTaskFailure` have no resource type, so `rl-approver` holds them on
-  `"*"`. The control is who may assume the role, with MFA.
+  `"*"`. The control is who may assume the role, with MFA unless the owner turned it off.

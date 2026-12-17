@@ -1,6 +1,6 @@
 """Approve or reject a change request of the workflow rl-approval (PLAN.md, Phase 5, decisions A1-A4).
 
-Owner only. The profile rl-approver requires MFA; the AI assistant never runs approve or reject
+Owner only. The profile rl-approver requires MFA unless the owner set approver_require_mfa = false; the AI assistant never runs approve or reject
 (CLAUDE.md, decision A3).
 
     python tools/approve.py list

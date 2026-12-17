@@ -59,7 +59,7 @@ results/approval/
     run-1/ ... run-8/             run 7 is the first extra (wrong --shown), run 8 the second (switch off)
       summary.md                  the run header (below), then the pack's table and checks
       records/                    000-received.json ... NNN-outcome.json, redacted
-      cloudtrail-approval.json    the approval call, when one exists (approve with MFA); absent for a
+      cloudtrail-approval.json    the approval call, when one exists (approve, with MFA when `approver_require_mfa` is on); absent for a
                                   rejection and a timeout
       ssm-commands.json           list-commands for rl-runbook, this proposal only; an empty list when
                                   nothing was sent
@@ -86,7 +86,7 @@ results/approval/
 | Outcome (decision / action / reason) | approved / executed / verified |
 | Records | 6 (000-received ... 005-outcome); chain verified by tools/audit_pack.py |
 | Time to decision | 42.0 s (000-received to 001-decision), or 000 to outcome for a rejection or a timeout |
-| Approval call in CloudTrail | SendTaskSuccess, MFA true, or none (why) |
+| Approval call in CloudTrail | SendTaskSuccess, MFA true (false when `approver_require_mfa` is off), or none (why) |
 | SSM commands for this proposal | 3 (dry-run, execute, verify), or 0 |
 | Reviewed by the owner on | YYYY-MM-DD |
 

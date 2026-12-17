@@ -89,7 +89,7 @@ Plan written 2026-12-14, revised 2026-12-16 after Briefs 5b, 6 and 7 appeared. F
  rl-triage, rl-agent (dev)          rl-agent (live)                     Owner laptop
         │ MCP tools/call                  │                             ┌──────────────────────────┐
         ▼                                 ▼                             │ tools/approve.py         │
- ┌─ rl-tools-cases ─┐            ┌─ rl-tools-live ──┐                   │ profile rl-approver, MFA │
+ ┌─ rl-tools-cases ─┐            ┌─ rl-tools-live ──┐                   │ profile rl-approver      │
  │ Cedar: permit    │            │ Cedar: permit    │                   │ list, show, approve,     │
  │ proposal___      │            │ proposal___      │                   │ reject                   │
  │ submit_proposal  │            │ submit_proposal  │                   └────────────┬─────────────┘
@@ -209,7 +209,7 @@ with its test (two new zips; the cases zip now carries every `rl_common` module)
 |---|---|---|---|
 | A1 | What is hashed | `rl_common/render.py`: one `render(record, texts) → bytes` for the workflow and `approve.py`. Order: one header line (ID, origin), the evidence texts, the policy result (alert, cause, class, schema step and SSM step or commit, verdict), the agent's text (`summary`, `confidence`). Hash = SHA-256 of exactly those bytes. `Validate` stores it; `CompareHash` reads the evidence again and compares its own result and the record's with `--shown`. | "What was shown" and "what is hashed" are the same bytes; facts before the model's argument. |
 | A2 | Terminal safety | `rl_common/sanitize.py`: a fixed list of code points (C0 except newline and tab, DEL, C1, soft hyphen, ALM, U+180E, U+200B–U+200F, U+2028–U+202E, U+2060–U+206F, U+FEFF, U+FFF9–U+FFFB, tags U+E0000–U+E007F) becomes `<U+XXXX>`; bytes that are not UTF-8 become `<0xNN>`; CRLF becomes LF first. | A fixed list, not `unicodedata`, so Lambda and the laptop give the same bytes on any Python version. A marker shows the approver something was there. |
-| A3 | Who approves | `rl-approver` trusts only `approver_principal_arns` (owner IAM users, never `claude-ro`) and requires MFA. `.claude/settings.json` denies `rl-approver`, `approve.py approve|reject`, `send-task-*`, `send-command`, `start-execution`, `bypass-governance`. | The approval needs a factor only a human holds; the assistant cannot approve its own work. |
+| A3 | Who approves | `rl-approver` trusts only `approver_principal_arns` (owner IAM users, never `claude-ro`) and requires MFA, unless the owner sets `approver_require_mfa = false` (this lab does, 2026-12-17; then the approval is a procedure and `.claude/settings.json` is the only technical barrier for the assistant). `.claude/settings.json` denies `rl-approver`, `approve.py approve|reject`, `send-task-*`, `send-command`, `start-execution`, `bypass-governance`. | With MFA the approval needs a factor only a human holds; without it, only the deny list stands between the assistant and the approval. |
 | A4 | CLI | `approve` needs `--reason` and `--shown`, `reject` needs `--reason`. `approve` sends what the human typed even if it differs from what `show` prints now (it warns): the workflow is the control. | The acceptance check "a wrong hash executes nothing" tests the workflow, not the CLI. |
 
 ### Audit
@@ -230,7 +230,7 @@ The AI never does these.
 ### Before Phase 1
 - [ ] Decide what happens to the `aws_devops` keys (section 1). Finished exercise: deactivate, then delete the three access keys and the GitHub secrets. Still in use: move `aws_devops` to the OIDC provider of `projekt41` first.
 - [ ] Create the public repository `pdobesh/project48` with the ruleset `main-protection`, after a PASS of the security agent. After the first green run, add `checks` as a required status check.
-- [ ] An IAM user for approvals with a virtual MFA device (or the existing admin user with MFA). Its ARN goes into `bootstrap/terraform.tfvars` as `approver_principal_arns`.
+- [ ] An IAM user for approvals with a virtual MFA device (or the existing admin user with MFA). Its ARN goes into `bootstrap/terraform.tfvars` as `approver_principal_arns`. *(2026-12-17: the owner chose no MFA for this lab: `approver_require_mfa = false` in the tfvars; the approver is the existing admin user. See `docs/oversight.md`.)*
 
 ### During the work
 - [ ] Review and apply the permissions pull request in `bootstrap/` (Phase 1).
@@ -278,7 +278,7 @@ The AI never does these.
 Session B; Phase 6 for Briefs 3, 4 and 7.
 
 ### Phase 0 — Prerequisites (owner)
-Section 4. **Checkpoint:** the `aws_devops` decision is made; the approver user has MFA.
+Section 4. **Checkpoint:** the `aws_devops` decision is made; the approver user has MFA (or the owner has chosen `approver_require_mfa = false`).
 
 ### Phase 1 — Skeleton and the permissions pull request (MUST 0)
 1. Copy of `project47` at `ba1c969`; `CLAUDE.md`, `README.md`, guard rails, security agent, `checks.yml`.
@@ -377,7 +377,7 @@ README table and cost; "one person holds every role here: role separation is sho
 | The exact error name of "invocation does not exist" | Both spellings in the `Retry`; confirmed on the first run. |
 | JSONata details (top-level `Assign` in a Choice, undefined variables) | `Init` assigns every variable; defaults go through `Pass` states; `tools/check_state_machine.py` validates the syntax before the apply. Expressions evaluated on data are first seen in the runs. |
 | The timeout stays at 120 s after run 5 | `terraform test` asserts the default; Phase 6 ends with a clean plan. |
-| One person holds every role | Stated in the README; MFA on `rl-approver` separates the human from the tools on the laptop. |
+| One person holds every role | Stated in the README; MFA on `rl-approver` separates the human from the tools on the laptop. The owner turned MFA off for this lab (2026-12-17), so the README and `docs/oversight.md` say the approval is a procedure there. |
 | AgentCore tool schemas carry no `null`, `enum` or `const` | `gateway/functions/proposal/tool.json` declares the nullable fields as strings; the function checks schema 2 in full. If the gateway refuses a `null` input, the first Phase 4 run shows it. |
 | `aws:PrincipalArn` of a role with a path | The audit bucket policy names `role/rl/rl-approval-fn`. If a write is refused on the first run, the condition is wrong, not the role: fix the policy, never widen it to a wildcard. |
 | `rl-apply` misses a permission on the first `infra-approval` apply | As CLAUDE.md says: add exactly the denied action on the narrowest resource, in a new permissions pull request. |

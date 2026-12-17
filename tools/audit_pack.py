@@ -30,7 +30,8 @@ approver's reason is free text.
 
 The CloudTrail lookup uses --cloudtrail-profile (default "default", the read-only user). No match
 is a note, not a failure: events can take minutes to appear, and a timeout has no call. A matched
-call made without MFA is a failure.
+call made without MFA is a failure, unless --mfa-not-required says the owner turned MFA off for rl-approver
+(approver_require_mfa = false in bootstrap/): then it is a note in the summary and the pack says so.
 
 Exit 0 when every check passes, 1 when one fails, 2 when the records cannot be read.
 """
@@ -295,7 +296,7 @@ def summary(proposal_id: str, records: list[Record], problems: list[str], trail_
     return "\n".join(lines) + "\n"
 
 
-def build(s3, account: str, proposal_id: str, date: str | None, out_dir: Path, out=print, trail=None) -> int:
+def build(s3, account: str, proposal_id: str, date: str | None, out_dir: Path, out=print, trail=None, mfa_required: bool = True) -> int:
     if audit.safe_id(proposal_id) != proposal_id:
         out("the proposal ID has characters a record key cannot have")
         return 2
@@ -316,7 +317,10 @@ def build(s3, account: str, proposal_id: str, date: str | None, out_dir: Path, o
         if trail is not None:
             call, trail_note = approval_call(trail, records)
             if call is not None and call["userIdentity"]["mfaAuthenticated"] != "true":
-                problems.append("the approval call was made without MFA")
+                if mfa_required:
+                    problems.append("the approval call was made without MFA")
+                else:
+                    trail_note += "; MFA was not required for rl-approver in this run"
         call_text = None if call is None else redact(json.dumps(call).encode("utf-8"), account)
     except ReadError as error:
         out(f"cannot build the pack: {error}")
@@ -344,6 +348,7 @@ def main(argv: list[str] | None = None, connect=None, trail_connect=None) -> int
     parser.add_argument("--out", type=Path, help="default: audit-pack-<proposal id>")
     parser.add_argument("--profile", default="rl-plan")
     parser.add_argument("--cloudtrail-profile", default="default", help="reads CloudTrail Event history; 'none' skips it")
+    parser.add_argument("--mfa-not-required", action="store_true", help="the owner set approver_require_mfa = false: an approval call without MFA is a note, not a failure")
     args = parser.parse_args(argv)
     if args.date is not None and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", args.date):
         parser.error("--date must be YYYY-MM-DD")
@@ -365,7 +370,7 @@ def main(argv: list[str] | None = None, connect=None, trail_connect=None) -> int
                 return boto3.Session(profile_name=profile, region_name=REGION).client("cloudtrail")
 
         trail = trail_connect(args.cloudtrail_profile)
-    return build(s3, account, args.proposal_id, args.date, args.out or Path(f"audit-pack-{args.proposal_id}"), trail=trail)
+    return build(s3, account, args.proposal_id, args.date, args.out or Path(f"audit-pack-{args.proposal_id}"), trail=trail, mfa_required=not args.mfa_not_required)
 
 
 if __name__ == "__main__":

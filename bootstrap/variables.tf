@@ -130,6 +130,18 @@ variable "approver_source_profile" {
   default     = "tf-admin"
 }
 
+variable "approver_require_mfa" {
+  description = <<-EOT
+    Whether rl-approver may be assumed only with an MFA code younger than 15 minutes (decision A3).
+    Keep true. false is the owner's explicit choice, set only in the gitignored terraform.tfvars: then
+    anything on the laptop that holds the approver's access key can approve a proposal without a human,
+    so the approval is a procedure, not a control (docs/oversight.md). The trust policy still names
+    exactly approver_principal_arns, and a reader principal can never be one of them.
+  EOT
+  type        = bool
+  default     = true
+}
+
 variable "approver_mfa_serial" {
   description = "ARN of the approver's MFA device, written into the printed config snippet as mfa_serial. Keep it in the gitignored terraform.tfvars."
   type        = string

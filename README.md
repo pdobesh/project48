@@ -25,7 +25,10 @@ Nothing is applied yet. The gateway targets and the Cedar permits of Phase 4 are
 `var.gateways`. Still open: the apply and the runs (Phase 6, after Briefs 3, 4 and 7).
 
 **One person holds every role here.** The owner proposes (through the agent), deploys and approves.
-The separation of roles is shown, not practised; MFA on `rl-approver` keeps the approval a human step.
+The separation of roles is shown, not practised. By default MFA on `rl-approver` keeps the approval a human
+step. **This lab runs with `approver_require_mfa = false`** (the owner's choice, set in the gitignored
+`terraform.tfvars`): the approval is then a procedure, not a control, because anything on the laptop that
+holds the approver's access key could approve a proposal. `docs/oversight.md` says so.
 
 ## Brief 8 in this tree
 
@@ -107,7 +110,7 @@ ends in "no action", with an audit record that says which.
 | `rl-approval-flow` | Step Functions, for `rl-approval` only | invoke the four workflow functions; send `rl-runbook`, and nothing else, to instances tagged `Project`; read the command result |
 | `rl-approval-fn` | Lambda (`rl-approval-*`) | write the proposal table, write audit records under `audit/`, read evidence and the kill switch, find the lab instance |
 | `rl-proposal-fn` | Lambda (`rl-proposal-*`) | start and count `rl-approval` executions, read evidence and the kill switch |
-| `rl-approver` | the owner's approval user, with an MFA code younger than 15 minutes | `SendTaskSuccess` and `SendTaskFailure` (on `"*"`: they have no resource type), read proposals and evidence |
+| `rl-approver` | the owner's approval user; by default with an MFA code younger than 15 minutes (`approver_require_mfa`) | `SendTaskSuccess` and `SendTaskFailure` (on `"*"`: they have no resource type), read proposals and evidence |
 
 ## Checks without AWS (CI and local)
 
