@@ -355,14 +355,16 @@ def main(argv: list[str] | None = None, connect=None, trail_connect=None) -> int
             session = boto3.Session(profile_name=profile, region_name=REGION)
             return session.client("s3"), session.client("sts").get_caller_identity()["Account"]
 
-    if trail_connect is None:
-        import boto3
-
-        def trail_connect(profile: str):
-            return boto3.Session(profile_name=profile, region_name=REGION).client("cloudtrail")
-
     s3, account = connect(args.profile)
-    trail = None if args.cloudtrail_profile == "none" else trail_connect(args.cloudtrail_profile)
+    trail = None
+    if args.cloudtrail_profile != "none":
+        if trail_connect is None:
+            import boto3  # only when CloudTrail is read: the tests and CI have no boto3
+
+            def trail_connect(profile: str):
+                return boto3.Session(profile_name=profile, region_name=REGION).client("cloudtrail")
+
+        trail = trail_connect(args.cloudtrail_profile)
     return build(s3, account, args.proposal_id, args.date, args.out or Path(f"audit-pack-{args.proposal_id}"), trail=trail)
 
 
