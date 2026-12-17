@@ -33,6 +33,7 @@ INSTANCE = f"arn:aws:ec2:{R}:{A}:instance/i-0123456789abcdef0"
 APPROVAL = f"arn:aws:states:{R}:{A}:stateMachine:rl-approval"
 TABLE = f"arn:aws:dynamodb:{R}:{A}:table/rl-proposals"
 KILL_SWITCH = f"arn:aws:ssm:{R}:{A}:parameter/rl/agent/enabled"
+TOPIC = f"arn:aws:sns:{R}:{A}:rl-approval-waiting"
 
 
 def ctx(**kv: str) -> list[dict]:
@@ -106,6 +107,12 @@ CASES = [
     ("rl-approval-fn", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
     ("rl-approval-fn", "ssm:PutParameter", KILL_SWITCH, [], "implicitDeny"),
     ("rl-approval-fn", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-approval-fn", "sns:Publish", TOPIC, [], "allowed"),
+    ("rl-approval-fn", "sns:Publish", f"arn:aws:sns:{R}:{A}:other-topic", [], "implicitDeny"),
+    ("rl-approval-fn", "sns:Subscribe", TOPIC, [], "implicitDeny"),
+    ("rl-triage", "sns:Publish", TOPIC, [], "implicitDeny"),
+    ("rl-plan", "sns:Publish", TOPIC, [], "implicitDeny"),
+    ("rl-plan", "sns:GetTopicAttributes", TOPIC, [], "allowed"),
     ("rl-proposal-fn", "states:StartExecution", APPROVAL, [], "allowed"),
     ("rl-proposal-fn", "states:StartExecution", f"arn:aws:states:{R}:{A}:stateMachine:other", [], "implicitDeny"),
     ("rl-proposal-fn", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),

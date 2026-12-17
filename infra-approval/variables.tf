@@ -59,3 +59,15 @@ variable "log_retention_days" {
   type        = number
   default     = 7
 }
+
+variable "approval_notify_email" {
+  description = "Address for the e-mail when a proposal waits. Only in terraform.tfvars (ignored by git), never in a committed file. null: no subscription."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.approval_notify_email == null || can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.approval_notify_email))
+    error_message = "approval_notify_email must be an e-mail address or null."
+  }
+}

@@ -101,6 +101,20 @@ python tools/approve.py reject  <proposal id> --reason "<why>"
 personal data. If the hash you type differs from what `show` prints now, `approve` warns and still
 sends it. The workflow then executes nothing. The control is in the workflow, not in the CLI.
 
+**The e-mail when a request waits** (optional): if `approval_notify_email` is set in
+`infra-approval/terraform.tfvars`, the function `rl-approval-register` sends a short message
+through the SNS topic `rl-approval-waiting`. It holds the proposal ID and the `show` command,
+nothing else: no evidence, no agent text, no token. Decide only on what `show` prints, never on an
+e-mail. A message that asks for anything else did not come from the workflow.
+
+**After a `propose_pr`:** the workflow only records it for a human. If the owner agrees,
+`python tools/open_pr.py <proposal id> --repo <GitOps checkout>` prepares the one change it may
+prepare: `git revert` of `revert_commit`, on a new branch with a fixed message. It does so only if
+the proposal was approved, the SHA appears as a whole word in a `k8s_release` evidence item read
+again and checked against its ID, and the revert applies cleanly. It pushes nothing; the owner
+reviews the branch, pushes it and opens the pull request. Nothing the model wrote reaches the
+repository.
+
 ## Stopping everything
 
 - **Kill switch:** set `/rl/agent/enabled` to anything but `true`. New proposals are refused. A
@@ -127,6 +141,13 @@ follows:
 checksums, the lock, and one version per key. It writes a redacted draft, which the owner reads
 before copying it to `results/approval/`. The approver's reason is free text: the tool removes
 email addresses, access key IDs and long token-like strings from it, but no other personal data.
+
+The pack also holds the CloudTrail event of the approval call, `SendTaskSuccess` or
+`SendTaskFailure` by `rl-approver`, when exactly one is found in the 10 minutes before the decision
+record. These are management events, free in Event history for 90 days. Only selected fields are
+kept: who, when, which call, and whether the session used MFA. The request parameters, the source
+IP address and the user agent are left out. A call without MFA fails the check. Finding no event is
+only a note, because CloudTrail can take minutes to deliver one.
 
 **Who can read the raw records:** `rl-plan`, read-only, for `audit_pack.py`. The read-only user
 behind the profile `default` may assume it, and that user is also Claude's AWS identity. So the

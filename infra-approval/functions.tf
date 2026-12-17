@@ -10,7 +10,7 @@ locals {
     }
     register = {
       description = "Stores the task token of WaitForDecision."
-      environment = { TABLE = local.table_name }
+      environment = { TABLE = local.table_name, NOTIFY_TOPIC = aws_sns_topic.waiting.arn }
     }
     check = {
       description = "Hash comparison, kill switch, target lookup."

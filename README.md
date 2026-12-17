@@ -13,7 +13,9 @@ Status (2026-12-16): everything that needs no AWS is written, with tests:
 - the runbook document and its parameter test;
 - the workflow definition and its graph test;
 - the four workflow functions and the audit records;
-- `tools/approve.py`, `tools/check_ssm_docs.py` and `tools/audit_pack.py`;
+- `tools/approve.py`, `tools/check_ssm_docs.py`, `tools/audit_pack.py` and `tools/open_pr.py`;
+- the optional items: the e-mail when a proposal waits, the CloudTrail event of the approval call
+  in the audit pack, and the revert of a `propose_pr`;
 - the root `infra-approval/` with a mocked `terraform test`;
 - [docs/oversight.md](docs/oversight.md) and
   [ADR 0008](docs/adr/0008-approval-workflow.md).
@@ -28,7 +30,7 @@ The separation of roles is shown, not practised; MFA on `rl-approver` keeps the 
 
 | Path | What |
 |---|---|
-| `infra-approval/` | Root module of Brief 8: document `rl-runbook`, table `rl-proposals`, audit bucket, the four functions, state machine `rl-approval`; tests with a mocked provider |
+| `infra-approval/` | Root module of Brief 8: document `rl-runbook`, table `rl-proposals`, audit bucket, the four functions, state machine `rl-approval`, SNS topic `rl-approval-waiting` (optional e-mail); tests with a mocked provider |
 | `infra-approval/ssm/rl-runbook.yaml` | The only document the workflow sends: `Step` and `Mode`, both closed lists |
 | `infra-approval/statemachine/rl-approval.asl.json` | The workflow (JSONata), rendered by `templatefile()` |
 | `approval/` | The workflow functions (`validate`, `register`, `check`, `record`), the SSM document rules, and the tests: graph, SSM parameters, functions |
@@ -37,7 +39,8 @@ The separation of roles is shown, not practised; MFA on `rl-approver` keeps the 
 | `tools/approve.py` | `list`, `show`, `approve --shown <sha256> --reason`, `reject --reason` (owner, profile `rl-approver`) |
 | `tools/build_case_index.py` | Evidence ID -> case key, packed into the Lambda zips |
 | `tools/check_ssm_docs.py` | The `rl-*` document rules on the documents deployed in the account; deployed content equals the repository file, default version is the latest, not shared (read-only) |
-| `tools/audit_pack.py` | One request's audit records: hash chain, keys, checksums, Object Lock, one version per key; writes a redacted copy for `results/approval/` (profile `rl-plan`) |
+| `tools/audit_pack.py` | One request's audit records: hash chain, keys, checksums, Object Lock, one version per key; the CloudTrail event of the approval call with its MFA flag; writes a redacted copy for `results/approval/` (profile `rl-plan`, CloudTrail with `default`) |
+| `tools/open_pr.py` | After an approved `propose_pr`: `git revert` of `revert_commit` on a new branch of a local GitOps checkout, only if the SHA is in the `k8s_release` evidence; pushes nothing (owner, profile `rl-approver`) |
 | `docs/oversight.md`, `docs/adr/0008-approval-workflow.md` | What the approver sees and controls, the checklist, the limits; why a task token |
 | `.github/workflows/checks.yml` | The required check: graph test, SSM test, every unit test, shellcheck, `terraform test`; no path filter, no AWS |
 

@@ -139,6 +139,43 @@ def test_register_stores_the_token_only_for_a_received_proposal(cloud, evidence_
         register.lambda_handler({"task_token": "tok2", "proposal_id": rec["proposal_id"]}, CTX)
 
 
+TOPIC = "arn:aws:sns:eu-north-1:111122223333:rl-approval-waiting"
+
+
+def waiting_record(cloud, evidence_id, **changes) -> dict:
+    """A received proposal, ready for register."""
+    result = validate.lambda_handler(validate_event(make_proposal([evidence_id], **changes)), CTX)
+    assert result["valid"], result["problems"]
+    record.lambda_handler({"op": "received", "record": result["record"], "chain": audit.start()}, CTX)
+    return result["record"]
+
+
+def test_register_sends_a_short_mail_without_evidence_or_token(cloud, evidence_id, monkeypatch):
+    sns = fakes.FakeSNS()
+    cloud["sns"] = sns
+    monkeypatch.setenv("NOTIFY_TOPIC", TOPIC)
+    rec = waiting_record(cloud, evidence_id)
+    register.lambda_handler({"task_token": "secret-looking-token", "proposal_id": rec["proposal_id"]}, CTX)
+    (sent,) = sns.published
+    assert sent["TopicArn"] == TOPIC and f"python tools/approve.py show {rec['proposal_id']}" in sent["Message"]
+    for absent in ("secret-looking-token", rec["summary"], rec["shown_sha256"]):
+        assert absent not in sent["Message"] + sent["Subject"]
+
+
+def test_register_waits_even_when_the_mail_fails_or_no_topic_is_set(cloud, evidence_id, monkeypatch):
+    cloud["sns"] = fakes.FakeSNS(error="AuthorizationError")
+    monkeypatch.setenv("NOTIFY_TOPIC", TOPIC)
+    rec = waiting_record(cloud, evidence_id)
+    assert register.lambda_handler({"task_token": "tok", "proposal_id": rec["proposal_id"]}, CTX) == {"registered": True}
+    assert cloud["dynamodb"].items[rec["proposal_id"]]["status"]["S"] == "WAITING"
+    monkeypatch.delenv("NOTIFY_TOPIC")
+    sns = fakes.FakeSNS()
+    cloud["sns"] = sns
+    rec2 = waiting_record(cloud, evidence_id, alert="OtherAlert")
+    register.lambda_handler({"task_token": "tok", "proposal_id": rec2["proposal_id"]}, CTX)
+    assert sns.published == []
+
+
 def test_register_needs_a_token(cloud):
     with pytest.raises(ValueError):
         register.lambda_handler({"task_token": "", "proposal_id": "dev-x"}, CTX)

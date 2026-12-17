@@ -15,6 +15,12 @@
           "Sid": "ProposalTable"
         },
         {
+          "Action": "sns:Publish",
+          "Effect": "Allow",
+          "Resource": "arn:aws:sns:eu-north-1:111122223333:rl-approval-waiting",
+          "Sid": "PublishTheWaitingMail"
+        },
+        {
           "Action": [
             "s3:PutObject",
             "s3:GetObject"

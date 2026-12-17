@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (ignored by git) and fill in. Never commit the real file.
+
+# The e-mail when a proposal waits for a decision. Leave it out for no e-mail. AWS first sends a
+# confirmation message to this address.
+# approval_notify_email = "you@example.com"
+
+# Run 5 of Phase 6 only: a short wait for the timeout run, then remove the line again.
+# approval_timeout_seconds = 120

@@ -16,11 +16,21 @@ Writes the pack (default audit-pack-<proposal id>/, ignored by git):
                                approver <approver>, an IAM user name <user>, a role session name
                                <session>; in any text an email address <email>, an access key ID
                                <access-key-id>, a run of 100 or more token characters <long-token>
+  cloudtrail-approval.json     the CloudTrail event of the approval call (brief OPTIONAL), when one
+                               can be matched: SendTaskSuccess or SendTaskFailure by rl-approver in
+                               the 10 minutes before the decision record. Only selected fields: who,
+                               when, which call, whether MFA was used; never the request parameters
+                               (CloudTrail hides the task token and output, and the tool does not rely
+                               on that). Management events: free in Event history for 90 days.
   summary.md                   the records with the SHA-256 of each original body, and the checks
 
 The redacted records no longer hash to the chain; summary.md keeps the original hashes, so whoever
 may read the bucket can compare. Read the pack before copying it to results/approval/: the
 approver's reason is free text.
+
+The CloudTrail lookup uses --cloudtrail-profile (default "default", the read-only user). No match
+is a note, not a failure: events can take minutes to appear, and a timeout has no call. A matched
+call made without MFA is a failure.
 
 Exit 0 when every check passes, 1 when one fails, 2 when the records cannot be read.
 """
@@ -34,6 +44,7 @@ import json
 import re
 import sys
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -189,7 +200,80 @@ def redact(body: bytes, account: str) -> str:
     return text
 
 
-def summary(proposal_id: str, records: list[Record], problems: list[str]) -> str:
+APPROVER_ROLE = "rl-approver"
+CALLS = {"approved": "SendTaskSuccess", "rejected": "SendTaskFailure"}
+WINDOW = timedelta(minutes=10)
+
+
+def approval_call(trail, records: list[Record]) -> tuple[dict | None, str]:
+    """The approval call's CloudTrail event, reduced to selected fields, and a note for the summary."""
+    documents = []
+    for record in records:
+        try:
+            documents.append(json.loads(record.body))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+    decisions = [d for d in documents if d.get("state") == "decision"]
+    if len(decisions) != 1:
+        return None, "no decision record (a timeout or an invalid request): no approval call to look for"
+    decision = decisions[0]
+    data = decision.get("data") if isinstance(decision.get("data"), dict) else {}
+    inner = data.get("decision") if isinstance(data.get("decision"), dict) else {}
+    verdict = inner.get("decision")
+    name = CALLS.get(verdict)
+    if name is None:
+        return None, f"decision {verdict!r}: no approval call to look for"
+    try:
+        at = datetime.fromisoformat(str(decision.get("time")).replace("Z", "+00:00"))
+    except ValueError:
+        return None, "the decision record has no valid time"
+    events, token = [], None
+    while True:
+        kwargs = {"LookupAttributes": [{"AttributeKey": "EventName", "AttributeValue": name}],
+                  "StartTime": at - WINDOW, "EndTime": at + timedelta(minutes=1)}
+        if token:
+            kwargs["NextToken"] = token
+        try:
+            page = trail.lookup_events(**kwargs)
+        except Exception as error:  # noqa: BLE001 - CloudTrail is an addition: the records stand without it
+            return None, f"CloudTrail unavailable ({_code(error)}): no approval call attached"
+        events += page.get("Events", [])
+        token = page.get("NextToken")
+        if not token or len(events) > 50:
+            break
+    matches = []
+    for event in events:
+        try:
+            detail = json.loads(event.get("CloudTrailEvent", "{}"))
+        except json.JSONDecodeError:
+            continue
+        issuer = (((detail.get("userIdentity") or {}).get("sessionContext") or {}).get("sessionIssuer") or {})
+        if issuer.get("userName") == APPROVER_ROLE:
+            matches.append(detail)
+    if len(matches) != 1:
+        return None, f"{len(matches)} {name} calls by {APPROVER_ROLE} in the 10 minutes before the decision: none attached"
+    detail = matches[0]
+    identity = detail.get("userIdentity") or {}
+    context = identity.get("sessionContext") or {}
+    picked = {
+        "eventTime": detail.get("eventTime"),
+        "eventName": detail.get("eventName"),
+        "eventSource": detail.get("eventSource"),
+        "awsRegion": detail.get("awsRegion"),
+        "eventID": detail.get("eventID"),
+        "errorCode": detail.get("errorCode"),
+        "userIdentity": {
+            "type": identity.get("type"),
+            "arn": identity.get("arn"),
+            "sessionIssuer": (context.get("sessionIssuer") or {}).get("arn"),
+            "mfaAuthenticated": (context.get("attributes") or {}).get("mfaAuthenticated"),
+            "sessionCreated": (context.get("attributes") or {}).get("creationDate"),
+        },
+    }
+    return picked, f"{name} at {picked['eventTime']} by {APPROVER_ROLE}, MFA {picked['userIdentity']['mfaAuthenticated']}"
+
+
+def summary(proposal_id: str, records: list[Record], problems: list[str], trail_note: str | None = None) -> str:
     lines = [
         f"# Audit pack: {proposal_id}",
         "",
@@ -206,10 +290,12 @@ def summary(proposal_id: str, records: list[Record], problems: list[str]) -> str
         lines.append(f"| {document.get('seq', '?')} | {document.get('state', '?')} | {document.get('time', '?')} | `{record.sha256}` | {record.retention} |")
     lines += ["", "## Checks", ""]
     lines += [f"- FAIL {p}" for p in problems] or ["- ok: hash chain, keys, checksums, Object Lock, one version per key"]
+    if trail_note is not None:
+        lines += ["", "## Approval call in CloudTrail", "", f"- {trail_note}"]
     return "\n".join(lines) + "\n"
 
 
-def build(s3, account: str, proposal_id: str, date: str | None, out_dir: Path, out=print) -> int:
+def build(s3, account: str, proposal_id: str, date: str | None, out_dir: Path, out=print, trail=None) -> int:
     if audit.safe_id(proposal_id) != proposal_id:
         out("the proposal ID has characters a record key cannot have")
         return 2
@@ -226,6 +312,12 @@ def build(s3, account: str, proposal_id: str, date: str | None, out_dir: Path, o
         problems += [p for r in records for p in r.problems]
         problems += version_problems(s3, bucket, account, prefix, keys)
         redacted = [(Path(r.key).name, redact(r.body, account)) for r in records]
+        call, trail_note = (None, None)
+        if trail is not None:
+            call, trail_note = approval_call(trail, records)
+            if call is not None and call["userIdentity"]["mfaAuthenticated"] != "true":
+                problems.append("the approval call was made without MFA")
+        call_text = None if call is None else redact(json.dumps(call).encode("utf-8"), account)
     except ReadError as error:
         out(f"cannot build the pack: {error}")
         return 2
@@ -236,19 +328,22 @@ def build(s3, account: str, proposal_id: str, date: str | None, out_dir: Path, o
     (out_dir / "records").mkdir(parents=True, exist_ok=True)
     for name, text in redacted:
         (out_dir / "records" / name).write_text(text, encoding="utf-8", newline="\n")
-    (out_dir / "summary.md").write_text(summary(proposal_id, records, problems), encoding="utf-8", newline="\n")
+    if call_text is not None:
+        (out_dir / "cloudtrail-approval.json").write_text(call_text, encoding="utf-8", newline="\n")
+    (out_dir / "summary.md").write_text(summary(proposal_id, records, problems, trail_note), encoding="utf-8", newline="\n")
     for problem in problems:
         out(f"FAIL {problem}")
     out(f"{len(records)} records -> {out_dir}")
     return 1 if problems else 0
 
 
-def main(argv: list[str] | None = None, connect=None) -> int:
+def main(argv: list[str] | None = None, connect=None, trail_connect=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("proposal_id")
     parser.add_argument("--date", help="the start date in the key, YYYY-MM-DD; default: search the dates in the bucket")
     parser.add_argument("--out", type=Path, help="default: audit-pack-<proposal id>")
     parser.add_argument("--profile", default="rl-plan")
+    parser.add_argument("--cloudtrail-profile", default="default", help="reads CloudTrail Event history; 'none' skips it")
     args = parser.parse_args(argv)
     if args.date is not None and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", args.date):
         parser.error("--date must be YYYY-MM-DD")
@@ -260,8 +355,15 @@ def main(argv: list[str] | None = None, connect=None) -> int:
             session = boto3.Session(profile_name=profile, region_name=REGION)
             return session.client("s3"), session.client("sts").get_caller_identity()["Account"]
 
+    if trail_connect is None:
+        import boto3
+
+        def trail_connect(profile: str):
+            return boto3.Session(profile_name=profile, region_name=REGION).client("cloudtrail")
+
     s3, account = connect(args.profile)
-    return build(s3, account, args.proposal_id, args.date, args.out or Path(f"audit-pack-{args.proposal_id}"))
+    trail = None if args.cloudtrail_profile == "none" else trail_connect(args.cloudtrail_profile)
+    return build(s3, account, args.proposal_id, args.date, args.out or Path(f"audit-pack-{args.proposal_id}"), trail=trail)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,12 @@
       "Resource": "arn:${partition}:dynamodb:${region}:${account_id}:table/${proposal_table}"
     },
     {
+      "Sid": "PublishTheWaitingMail",
+      "Effect": "Allow",
+      "Action": "sns:Publish",
+      "Resource": "arn:${partition}:sns:${region}:${account_id}:${approval_topic}"
+    },
+    {
       "Sid": "WriteAndReadAuditRecords",
       "Effect": "Allow",
       "Action": [

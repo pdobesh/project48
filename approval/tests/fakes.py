@@ -142,3 +142,15 @@ class FakeSFN:
         self.calls.append(("failure", {"taskToken": taskToken, "error": error, "cause": cause}))
         if self.error:
             raise AwsError(self.error)
+
+
+class FakeSNS:
+    def __init__(self, error: str | None = None):
+        self.published: list[dict] = []
+        self.error = error
+
+    def publish(self, **kwargs):
+        if self.error:
+            raise AwsError(self.error)
+        self.published.append(kwargs)
+        return {"MessageId": "m-1"}

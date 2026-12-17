@@ -1,6 +1,6 @@
 """rl-approval-register: store the task token of WaitForDecision (PLAN.md, decision W7).
 
-Handler approval.register.lambda_handler. Environment: TABLE.
+Handler approval.register.lambda_handler. Environment: TABLE, NOTIFY_TOPIC (optional).
 
 The state WaitForDecision invokes this function with {"task_token", "proposal_id"} and then waits until
 someone holding states:SendTaskSuccess or SendTaskFailure answers with that token, or until its
@@ -9,16 +9,23 @@ the item is RECEIVED (written by the state Record). tools/approve.py reads the t
 
 The token is not a secret (the execution history holds it too); the control is who may send a task
 result (rl-approver only, with MFA). It is never logged here.
+
+If NOTIFY_TOPIC is set, the function then publishes a short e-mail to that SNS topic (brief
+OPTIONAL): the proposal ID and the command to show it. No evidence, no agent text, no token: the
+approver reads the change request through tools/approve.py, not in an e-mail. A failed publish is
+logged and ignored; the wait stands either way.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 
 from approval import aws
 
 MAX_TOKEN = 8192
+SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
 
 
 def lambda_handler(event: object, context: object) -> dict:
@@ -44,4 +51,20 @@ def lambda_handler(event: object, context: object) -> dict:
         },
     )
     print(json.dumps({"function": "register", "proposal_id": proposal_id, "status": "WAITING"}, sort_keys=True))
+    notify(proposal_id)
     return {"registered": True}
+
+
+def notify(proposal_id: str) -> None:
+    topic = os.environ.get("NOTIFY_TOPIC", "")
+    if not topic or not SAFE_ID.fullmatch(proposal_id):
+        return
+    message = (
+        f"Proposal {proposal_id} waits for a decision in rl-approval.\n\n"
+        f"Read it before deciding:\n  python tools/approve.py show {proposal_id}\n\n"
+        "Nothing changes on the node until an approval. Without a decision the request ends at its timeout with no action.\n"
+    )
+    try:
+        aws.client("sns").publish(TopicArn=topic, Subject="rl-approval: a proposal waits for a decision", Message=message)
+    except Exception as exc:  # noqa: BLE001 - the e-mail is a convenience; the wait must not fail on it
+        print(json.dumps({"function": "register", "proposal_id": proposal_id, "notify": "failed", "error": aws.error_code(exc) or type(exc).__name__}, sort_keys=True))

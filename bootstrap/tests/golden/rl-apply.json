@@ -107,6 +107,24 @@
         },
         {
           "Action": [
+            "sns:CreateTopic",
+            "sns:DeleteTopic",
+            "sns:GetTopicAttributes",
+            "sns:SetTopicAttributes",
+            "sns:ListTagsForResource",
+            "sns:TagResource",
+            "sns:UntagResource",
+            "sns:Subscribe",
+            "sns:Unsubscribe",
+            "sns:GetSubscriptionAttributes",
+            "sns:ListSubscriptionsByTopic"
+          ],
+          "Effect": "Allow",
+          "Resource": "arn:aws:sns:eu-north-1:111122223333:rl-approval-waiting",
+          "Sid": "WaitingMailTopic"
+        },
+        {
+          "Action": [
             "s3:PutBucketObjectLockConfiguration",
             "s3:PutLifecycleConfiguration",
             "s3:ListBucketVersions"
