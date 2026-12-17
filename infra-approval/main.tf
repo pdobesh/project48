@@ -22,7 +22,7 @@ locals {
   kill_switch     = "/rl/agent/enabled"
 
   role_arn = {
-    for name in ["rl-approval-flow", "rl-approval-fn", "rl-apply"] :
+    for name in ["rl-approval-flow", "rl-approval-fn", "rl-proposal-fn", "rl-apply"] :
     name => name == "rl-apply" ? "arn:${local.partition}:iam::${local.account_id}:role/${name}" : "arn:${local.partition}:iam::${local.account_id}:role/rl/${name}"
   }
 }

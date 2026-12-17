@@ -26,7 +26,13 @@ Written with tests, without AWS:
   (ValidateStateMachineDefinition: OK, 0 diagnostics; a broken JSONata expression, a dangling
   `Next` and an unknown field are each found) and `tools/check_golden.py` (Access Analyzer: 0
   findings on 9 roles; 90 of 90 simulated pairs as expected, 52 of them for Brief 8).
-- Phase 4 code: `submit_proposal` and its tool schema with tests. Open: targets, Cedar (Session B).
+- Phase 4: `submit_proposal` and its tool schema with tests; `infra-approval/proposal.tf` (functions
+  `rl-proposal-dev` and `rl-proposal-live`, the target `proposal` on each gateway and one Cedar permit
+  per gateway, only when `var.gateways` carries the IDs from `infra/`); the permits are
+  `infra-approval/policies/*_submit_proposal.cedar.tftpl` with a cedarpy decision table
+  (`approval/tests/test_proposal_policies.py`, 68 cases) and golden renders that Terraform's render must
+  equal; `rl-gateway-live` may invoke `rl-proposal-live`. Open: the owner's apply and the checkpoint
+  (`tools/list` on each gateway, a dev submission, a duplicate).
 - Phase 5: `tools/approve.py` with tests (same hash as the workflow; markers for ESC, CR, bidi).
 - OPTIONAL items (2026-12-17), code and tests: the e-mail when a proposal waits (SNS topic in
   `infra-approval/`, published by `register`, `sns:Publish` for `rl-approval-fn` only); the

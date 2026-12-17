@@ -6,3 +6,12 @@
 
 # Run 5 of Phase 6 only: a short wait for the timeout run, then remove the line again.
 # approval_timeout_seconds = 120
+
+# Phase 4: attach submit_proposal to the gateways and permit it in the policy engine. The IDs are in
+# `terraform output` of infra/ (cases_gateway.gateway_id, live_gateway.gateway_id,
+# policy_engine.policy_engine_id). Without this the functions exist but no gateway reaches them.
+# gateways = {
+#   cases_gateway_id = "rl-tools-cases-xxxxxxxxxx"
+#   live_gateway_id  = "rl-tools-live-xxxxxxxxxx"
+#   policy_engine_id = "rl_tools-xxxxxxxxxx"
+# }

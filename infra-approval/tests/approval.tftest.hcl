@@ -18,6 +18,20 @@ mock_provider "aws" {
   }
 
   override_resource {
+    target = aws_lambda_function.proposal["dev"]
+    values = {
+      arn = "arn:aws:lambda:eu-north-1:111122223333:function:rl-proposal-dev"
+    }
+  }
+
+  override_resource {
+    target = aws_lambda_function.proposal["live"]
+    values = {
+      arn = "arn:aws:lambda:eu-north-1:111122223333:function:rl-proposal-live"
+    }
+  }
+
+  override_resource {
     target = aws_ssm_document.runbook
     values = {
       hash = "abababababababababababababababababababababababababababababababab"
@@ -28,6 +42,7 @@ mock_provider "aws" {
 # The zip is built only before a real plan (python tools/package_lambda.py approval).
 variables {
   approval_package = "tests/fixtures/package.placeholder"
+  proposal_package = "tests/fixtures/package.placeholder"
 }
 
 run "state_machine_is_standard_and_pinned" {
@@ -263,3 +278,98 @@ run "rejects_a_malformed_mail_address" {
   expect_failures = [var.approval_notify_email]
 }
 
+
+# Phase 4 (decisions P1 and P8). The origin of a proposal is the function's environment, set here.
+run "the_two_proposal_functions_get_their_origin_from_terraform" {
+  command = apply
+
+  assert {
+    condition = (
+      output.proposal_documents.functions.dev.environment.ORIGIN == "dev" &&
+      output.proposal_documents.functions.live.environment.ORIGIN == "live" &&
+      length(output.proposal_documents.functions) == 2
+    )
+    error_message = "rl-proposal-dev has ORIGIN=dev and rl-proposal-live has ORIGIN=live; the caller never chooses it."
+  }
+
+  assert {
+    condition = alltrue([
+      for f in values(output.proposal_documents.functions) :
+      f.role == "arn:aws:iam::111122223333:role/rl/rl-proposal-fn" &&
+      f.handler == "gateway.functions.proposal.handler.lambda_handler" &&
+      sort(keys(f.environment)) == sort(["EVIDENCE_BUCKET", "KILL_SWITCH", "ORIGIN", "STATE_MACHINE_ARN"]) &&
+      f.environment.KILL_SWITCH == "/rl/agent/enabled" &&
+      f.environment.STATE_MACHINE_ARN == aws_sfn_state_machine.approval.arn &&
+      f.environment.EVIDENCE_BUCKET == "rl-evidence-111122223333-eu-north-1"
+    ])
+    error_message = "Both functions run as rl-proposal-fn, start the one state machine, read the one evidence bucket and the one kill switch."
+  }
+
+  assert {
+    condition     = length(output.proposal_documents.targets) == 0 && length(output.proposal_documents.policies) == 0
+    error_message = "Without var.gateways there is no target and no permit: nothing reaches the functions."
+  }
+}
+
+run "gateways_get_the_proposal_target_and_one_permit_each" {
+  command = apply
+
+  variables {
+    gateways = {
+      cases_gateway_id = "rl-tools-cases-abcdefghij"
+      live_gateway_id  = "rl-tools-live-klmnopqrst"
+      policy_engine_id = "rl_tools-abcdefghij"
+    }
+  }
+
+  assert {
+    condition = (
+      output.proposal_documents.targets.cases.gateway_identifier == "rl-tools-cases-abcdefghij" &&
+      output.proposal_documents.targets.live.gateway_identifier == "rl-tools-live-klmnopqrst" &&
+      output.proposal_documents.targets.cases.lambda_arn == aws_lambda_function.proposal["dev"].arn &&
+      output.proposal_documents.targets.live.lambda_arn == aws_lambda_function.proposal["live"].arn
+    )
+    error_message = "The cases gateway reaches rl-proposal-dev and the live gateway rl-proposal-live, never the other way round."
+  }
+
+  assert {
+    condition = alltrue([
+      for t in values(output.proposal_documents.targets) :
+      t.name == "proposal" && t.tool_name == "submit_proposal" && length(t.properties) == 9 &&
+      alltrue([for p in values(t.properties) : p.required]) &&
+      t.properties.evidence_ids.type == "array" && t.properties.evidence_ids.items == ["string"] &&
+      !contains(keys(t.properties), "origin")
+    ])
+    error_message = "Each target offers submit_proposal with the nine schema 2 fields, all required, and no origin field."
+  }
+
+  assert {
+    condition = (
+      output.proposal_documents.policies.cases_submit_proposal.statement == file("${path.module}/../approval/tests/rendered/cases_submit_proposal.cedar") &&
+      output.proposal_documents.policies.live_submit_proposal.statement == file("${path.module}/../approval/tests/rendered/live_submit_proposal.cedar")
+    )
+    error_message = "Each Cedar statement Terraform renders must equal its golden file, which the Python decision table tests."
+  }
+
+  assert {
+    condition = alltrue([
+      for p in values(output.proposal_documents.policies) :
+      p.policy_engine_id == "rl_tools-abcdefghij" && p.validation_mode == "FAIL_ON_ANY_FINDINGS"
+    ])
+    error_message = "Both permits go to the engine rl_tools with the analyzer on."
+  }
+}
+
+run "rejects_a_gateway_id_of_the_wrong_kind" {
+  command = plan
+
+  variables {
+    gateways = {
+      cases_gateway_id = "rl-tools-live-klmnopqrst"
+      live_gateway_id  = "rl-tools-live-klmnopqrst"
+      policy_engine_id = "rl_tools-abcdefghij"
+    }
+  }
+
+  expect_failures = [var.gateways]
+}

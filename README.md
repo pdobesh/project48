@@ -20,8 +20,9 @@ Status (2026-12-16): everything that needs no AWS is written, with tests:
 - [docs/oversight.md](docs/oversight.md) and
   [ADR 0008](docs/adr/0008-approval-workflow.md).
 
-Nothing is applied yet. Still open: the gateway targets and Cedar (Phase 4, after Brief 6
-Session B) and the runs (Phase 6, after Briefs 3, 4 and 7).
+Nothing is applied yet. The gateway targets and the Cedar permits of Phase 4 are code and tests
+(`infra-approval/proposal.tf`); they are attached only when the owner passes the gateway IDs in
+`var.gateways`. Still open: the apply and the runs (Phase 6, after Briefs 3, 4 and 7).
 
 **One person holds every role here.** The owner proposes (through the agent), deploys and approves.
 The separation of roles is shown, not practised; MFA on `rl-approver` keeps the approval a human step.
