@@ -1,0 +1,747 @@
+# Run book: Phase 6, the recorded runs and the negative checks
+
+For the owner. PLAN.md section 6 ("Phase 6") has the run table; this file is how to do each run, what
+to look for, and what to save. Nothing here is done by Claude: the owner types every command that
+writes, starts, approves or rejects (CLAUDE.md, "AWS"). Claude may read the saved results afterwards
+and may run the read-only checks with the profile `default`.
+
+Phase 6 needs Briefs 3, 4 and 7, Brief 6 Session B and Phase 4 of this brief. None of them exists at
+the time of writing, so every command below is written from the code, not from a run. Where the first
+real run shows something different, fix this file in the same pull request as the results.
+
+Contents: [Conventions](#conventions) - [Before run 1](#before-run-1) -
+[The procedure of every run](#the-procedure-of-every-run) - [Runs 1 to 8](#the-runs) -
+[After the runs](#after-the-runs) - [Reference](#reference) - [When something goes wrong](#when-something-goes-wrong)
+
+## Conventions
+
+The Terminal panel of the Claude app opens WSL bash. Windows tools are called with `.exe`
+(`aws.exe`, `terraform.exe`, the venv `python.exe`). Give a profile on every command; never
+`export AWS_PROFILE` for an admin profile. Terraform reads the profile from the environment, so it
+is set for one command only and handed to the Windows program through `WSLENV`.
+
+Set these once per terminal tab. None of them is a secret and none prints the account ID:
+
+```bash
+cd /mnt/c/pokusy/project48              # the repository root (a checkout of main, clean)
+PY=./.venv/Scripts/python.exe           # the venv python.exe (README: "Calls to the cases gateway")
+REGION=eu-north-1
+DAY=$(date -u +%F)                      # UTC date: the audit keys use the UTC start date
+OUT=results/approval/$DAY               # where the reviewed results go
+SM=$(aws.exe stepfunctions list-state-machines --profile default --region $REGION \
+       --query "stateMachines[?name=='rl-approval'].stateMachineArn" --output text | tr -d '\r')
+```
+
+`tr -d '\r'` matters: `aws.exe` ends its lines with CR LF. Never `echo "$SM"` into a file or a
+message: the ARN holds the account ID.
+
+If the MFA prompt of `approve.py` does not show in the WSL terminal, run the same command in
+PowerShell (`.venv\Scripts\python.exe tools\approve.py ...`).
+
+Who does what in this file:
+
+| Word | Meaning |
+|---|---|
+| agent | `rl-agent` through the live gateway, or `rl-triage`/`rl-agent` through the cases gateway (dev), calling the tool `proposal___submit_proposal`. Its Brief 7 run command is written `<agent run>` below. |
+| operator | the owner, starting or resetting a drill with the document `rl-drill` as `rl-operator` (Brief 4's commands, written `<drill start>` and `<drill reset>`). |
+| approver | the owner, `tools/approve.py` with the profile `rl-approver` (MFA code under 15 minutes old). |
+| owner (admin) | the owner with `tf-admin` or `rl-apply`: applies, the kill switch, a hand-made `start-execution`. |
+| reader | any read-only command with `--profile default` (what Claude can also run). |
+
+`--profile` is an option of `approve.py` itself and goes before the sub-command:
+`approve.py --profile rl-approver show <id>`.
+
+## Before run 1
+
+Check each item and tick it. Nothing is skipped because an earlier phase "looked fine".
+
+- [ ] **Briefs merged.** The Brief 6 Session B and Brief 7 bring-over pull request is merged to `main`
+  (PLAN.md section 2, "Order"); the live gateway, `rl-tool-live`, `rl-agent`, `rl-operator` and the
+  kill switch `/rl/agent/enabled` exist. Phase 4 is applied: the targets and the Cedar policy, so that
+  `tools/list` on the live gateway shows `proposal___submit_proposal` for `rl-agent`, and on the cases
+  gateway for `rl-triage` and `rl-agent`. `infra-approval/` has no `targets.tf` or `cedar.tf` yet,
+  and no functions `rl-proposal-dev` and `rl-proposal-live`: until they exist there is nothing for
+  the agent to call.
+- [ ] **Local checks green.** From the repository root (no AWS):
+  `$PY -m pytest -q -p no:cacheprovider` and `$PY tools/package_lambda.py approval`.
+  The graph test (`approval/tests/test_state_machine_graph.py`) and the SSM test must be green on
+  the commit you apply.
+- [ ] **Read-only checks green** (reader): `$PY tools/check_golden.py` (Access Analyzer validation and the
+  simulated allow and deny pairs), `$PY tools/check_state_machine.py`.
+- [ ] **bootstrap plan has no destroy.** Owner (admin):
+  `$PY tools/apply.py bootstrap --plan-only` prints what the plan creates, changes, replaces and
+  destroys. The destroy and replace counts must be 0. The plan changes `rl-apply`, `rl-plan`,
+  the gateway roles and adds `rl-approval-flow`, `rl-approval-fn`, `rl-proposal-fn`, `rl-approver`
+  and the `rl-operator` part. If it destroys anything, stop and find out why; never pass
+  `--allow-destroy` to get through.
+- [ ] **Apply order: bootstrap, then infra-approval.**
+  1. `$PY tools/apply.py bootstrap` (as `tf-admin`; it asks you to type `apply`). It prints the
+     `~/.aws/config` blocks: add `[profile rl-approver]` with `mfa_serial`, and check `rl-plan` and
+     `rl-operator`.
+  2. Package: `$PY tools/package_lambda.py approval` and `$PY tools/package_lambda.py proposal`
+     (Linux zips are the reproducible ones; the script prints the hash). `rl_common/case_index.json`
+     is built by the same script from `cases/`.
+  3. Apply `infra-approval/` as `rl-apply`. `tools/apply.py` has no `infra-approval` module in this
+     tree (it knows `bootstrap` and `infra` only), so until one is added, by the same merged-main and
+     no-destroy rules, apply by hand from a clean checkout of `origin/main`:
+
+     ```bash
+     cd infra-approval
+     cp backend.hcl.example backend.hcl        # first time only; put the state bucket name in it
+     AWS_PROFILE=rl-apply WSLENV=AWS_PROFILE terraform.exe init -backend-config=backend.hcl
+     AWS_PROFILE=rl-apply WSLENV=AWS_PROFILE terraform.exe plan -out=tfplan
+     # Read the plan. Creates only. No "destroy", no "replace". Then:
+     AWS_PROFILE=rl-apply WSLENV=AWS_PROFILE terraform.exe apply tfplan
+     rm -f tfplan                              # a plan file holds values from the state
+     cd ..
+     ```
+
+     `terraform.tfvars` and `backend.hcl` stay out of Git. For the e-mail when a proposal waits, put
+     `approval_notify_email = "<your address>"` in `infra-approval/terraform.tfvars` first and confirm
+     the subscription mail AWS sends. The address never goes into a committed file.
+- [ ] **The approver works on its own.** `$PY tools/approve.py --profile rl-approver list` asks for the
+  MFA code and prints `no proposal waits for a decision`. That shows the role, the MFA condition and
+  the table read in one command.
+- [ ] **After the apply** (reader): `$PY tools/check_ssm_docs.py` (deployed `rl-runbook` equals the
+  repository file, default version is the latest, not shared); `$PY tools/check_state_machine.py`;
+  `aws.exe stepfunctions describe-state-machine --profile default --region $REGION --state-machine-arn "$SM" --query "{type:type,status:status}"`
+  gives `STANDARD` and `ACTIVE`.
+- [ ] **Timeout is 1800.** `approval_timeout_seconds` is not set in `infra-approval/terraform.tfvars`:
+  ```bash
+  aws.exe stepfunctions describe-state-machine --profile default --region $REGION \
+    --state-machine-arn "$SM" --query definition --output text \
+    | $PY -c "import json,sys; print(json.load(sys.stdin)['States']['WaitForDecision']['TimeoutSeconds'])"
+  ```
+  prints `1800`.
+- [ ] **The audit bucket refuses a hand-made write** (PLAN.md Phase 3 checkpoint). The bucket policy
+  lets only `rl-approval-fn` write, so a put by the owner is refused. Once, not part of a run:
+  ```bash
+  B=$(aws.exe s3api list-buckets --profile default --query "Buckets[?starts_with(Name,'rl-audit-')].Name" --output text | tr -d '\r')
+  mkdir -p .scratch; printf 'probe' > .scratch/probe.txt
+  aws.exe s3api put-object --profile rl-apply --region $REGION --bucket "$B" --key probe.txt \
+    --body .scratch/probe.txt --checksum-algorithm SHA256 2>&1 | sed -E 's/[0-9]{12}/<ACCOUNT_ID>/g'
+  rm -f .scratch/probe.txt
+  ```
+  Expect `AccessDenied` (an explicit deny in the bucket policy). Any other error is not the check:
+  look at it. If it succeeded, the policy is wrong: stop and fix it before any run.
+- [ ] **The node.** One running instance tagged `Project=aws-reliability-lab`, managed by SSM:
+  ```bash
+  aws.exe ec2 describe-instances --profile default --region $REGION \
+    --filters Name=tag:Project,Values=aws-reliability-lab Name=instance-state-name,Values=running \
+    --query "length(Reservations[].Instances[])"                       # must print 1
+  aws.exe ssm describe-instance-information --profile default --region $REGION \
+    --query "InstanceInformationList[].PingStatus" --output text       # must print Online
+  ```
+  Zero or two instances end every approved run as `no_target` (decision R5): stop a second one first.
+  The node has `rl-backup.timer` and `rl-backup.service`, and the drills of Brief 4 work.
+- [ ] **Kill switch on:** `$PY tools/kill_switch.py status --profile default` prints
+  `/rl/agent/enabled = true`.
+- [ ] **Nothing waits:** `$PY tools/approve.py --profile rl-approver list` prints
+  `no proposal waits for a decision`.
+- [ ] **Agent works without the approval path:** one live run of the agent that ends in `escalate`
+  or `no_action` (no change request) shows the live gateway and the live evidence tool work.
+- [ ] **Security check.** Run the `public-repo-security` agent before any commit that adds results
+  (CLAUDE.md, "Security gate").
+
+Run order. The table in PLAN.md numbers the runs; the order is free except that **run 5 comes last**
+(it needs a temporary apply and a restore) and that every run needs the node to be in the state its
+drill makes. A sensible order is 1, 2, 3, 4, 6, 7, 8, then 5.
+
+Two limits to know about, from the code:
+
+- The execution name is `<origin>-<32 hex of alert, root cause, step and the 10-minute bucket>`.
+  Submitting the same alert, cause and step again in the same bucket gives `duplicate`. Wait 10
+  minutes before the next run with the same step.
+- Three or more executions in `RUNNING` make `submit_proposal` answer `too_many_open`. Decide or
+  time out earlier proposals first.
+
+## The procedure of every run
+
+Every run follows steps 1 to 8. The sections of the runs below give only what differs. `RUN` is the
+folder of the run: `RUN=$OUT/run-N`.
+
+**1. Check the start state** (reader and approver):
+
+```bash
+$PY tools/kill_switch.py status --profile default           # true, except in run 8
+$PY tools/approve.py --profile rl-approver list             # nothing waits
+aws.exe ssm list-commands --profile default --region $REGION \
+  --filters key=DocumentName,value=rl-runbook --max-items 5 \
+  --query "Commands[].[RequestedDateTime,Parameters.Mode[0],Status]" --output text
+```
+
+The last command shows the commands sent so far, so that you can tell new ones from old ones.
+
+**2. Make the fault** (operator): `<drill start>` for the run's drill, and check that the alert fires
+as in Brief 4.
+
+**3. Let the agent propose** (agent): run `<agent run>` on the live endpoint. The tool result must be
+
+```json
+{"status": "submitted", "proposal_id": "live-0123456789abcdef0123456789abcdef"}
+```
+
+Set the ID: `PID=live-<the 32 hex digits>`. Other answers: [When something goes wrong](#when-something-goes-wrong).
+
+**4. Review** (approver). Look at the whole change request before any decision:
+
+```bash
+$PY tools/approve.py --profile rl-approver list
+$PY tools/approve.py --profile rl-approver show "$PID"
+```
+
+`list` prints ID, origin, action class, step and the time it started waiting. `show` prints the
+evidence, the policy result, the agent's text and, on the last line, `sha256: <64 hex>`. Read it
+with the checklist of `docs/oversight.md` ("The approver's checklist"). Copy the hash from `show`:
+`SHOWN=<paste the 64 digits>`. Do not pipe `show` into `tail`; you must read what you approve.
+
+The status line must say `status: WAITING`, and there must be no line
+`WARNING: this differs from the hash the workflow stored`.
+
+**5. Decide** (approver): `approve` or `reject` as the run says. `--reason` is yours, free text,
+at most 500 characters, stored in the table and the audit record; no secret, no personal data:
+
+```bash
+$PY tools/approve.py --profile rl-approver approve "$PID" --shown "$SHOWN" --reason "<why>"
+$PY tools/approve.py --profile rl-approver reject  "$PID" --reason "<why>"
+```
+
+**6. Wait for the end** (reader). The execution ends `SUCCEEDED` on every path, also for a rejection
+or a timeout; the proof is the outcome record, not the status. A live approval takes one to two
+minutes (three SSM commands, a 5 second wait before each answer).
+
+```bash
+EXEC=${SM/:stateMachine:/:execution:}:$PID
+aws.exe stepfunctions describe-execution --profile default --region $REGION --execution-arn "$EXEC" \
+  --query "{status:status,start:startDate,stop:stopDate}"
+```
+
+A status other than `SUCCEEDED` after the expected time means the workflow itself failed (not a
+refusal): see [When something goes wrong](#when-something-goes-wrong).
+
+**7. Collect the evidence** (reader and owner). After the end, and for a run with an approval
+at least 10 minutes later so that CloudTrail has the call:
+
+```bash
+mkdir -p "$RUN/negative"
+$PY tools/audit_pack.py "$PID" --date $DAY --profile rl-plan --cloudtrail-profile default
+```
+
+The pack is written to `audit-pack-<id>/` (ignored by Git). It checks the hash chain, the keys,
+the checksums, Object Lock and one version per key; exit 0 means all of them hold. `--date` is the
+UTC start date; leave it out if the run crossed midnight UTC. Then:
+
+```bash
+P=audit-pack-$PID
+mkdir -p "$RUN/records"
+[ -f "$P/cloudtrail-approval.json" ] && cp "$P/cloudtrail-approval.json" "$RUN/"
+# instance IDs are not masked by audit_pack.py; mask them in every record (i-<last 4>). The raw record
+# never goes into results/: a record that fails the mask is not written, and the loop stops there.
+for f in "$P"/records/*.json; do
+  $PY tools/redact_ssm_commands.py "$f" --out "$RUN/records/$(basename "$f")" \
+    || { echo "NOT MASKED: $f (stop, and look at it before anything is committed)"; rm -f "$RUN/records/$(basename "$f")"; break; }
+done
+# the SSM history of this proposal only (an empty list is the proof that nothing ran):
+aws.exe ssm list-commands --profile default --region $REGION \
+  --filters key=DocumentName,value=rl-runbook \
+  | $PY tools/redact_ssm_commands.py - --proposal "$PID" --out "$RUN/ssm-commands.json"
+cp "$P/summary.md" "$RUN/summary.md"
+```
+
+Then edit `$RUN/summary.md`: put the header block of `results/approval/README.md` ("Run summary")
+above the pack's table, with the run number, origin, proposal class and step, decision, outcome and
+the time to decision. **Read every file you copied** before it is committed
+(`results/approval/README.md` has the rules and the grep checks). The agent's summary and your
+`--reason` are free text.
+
+Time to decision, from the records (seconds since the first record):
+
+```bash
+$PY -c "import json,glob,sys; from datetime import datetime as D; t=lambda s: D.fromisoformat(s.replace('Z','+00:00')); rs=[json.load(open(f,encoding='utf-8')) for f in sorted(glob.glob(sys.argv[1]+'/*.json'))]; [print(r['seq'],r['state'],r['time'],round((t(r['time'])-t(rs[0]['time'])).total_seconds(),1)) for r in rs]" "$RUN/records"
+```
+
+For an approval, time to decision is the `decision` record minus the `received` record. For a rejection
+and a timeout there is no `decision` record (the wait ends in `RecordOutcome`): use the `outcome`
+record.
+
+**8. Reset** (operator): `<drill reset>` and check that the node is clean (the alert is gone, the
+backup timer runs). A run that stops the proposal leaves the fault in place; reset it too.
+
+### What every audit record has
+
+`audit/<start date>/<proposal id>/<seq>-<state>.json`, canonical JSON with `proposal_id`,
+`execution_arn`, `origin`, `seq`, `state`, `time`, `data`, `prev_sha256` (64 zeros for `000`). The
+last record, always `outcome`, also has `count`. The states, in `rl_common/audit.py`, are
+`received`, `decision`, `for-human`, `dry-run`, `execute`, `verify`, `outcome`. A step that is
+skipped leaves no record, and the `seq` numbers have no gap.
+
+`data` of each:
+
+| State | `data` holds |
+|---|---|
+| `received` | `record`: the proposal fields, `origin`, `ssm_step`, the evidence items `{id, key}` and `shown_sha256` |
+| `decision` | `decision`: only `decision`, `shown_sha256`, `reason`, `approver` as sent (the approver's ARN becomes `<approver>` in the pack) |
+| `for-human` | `action_class`, `revert_commit`, a note |
+| `dry-run`, `execute`, `verify` | `command_id`, `instance_id`, `status`, `status_details`, `response_code`, times, `stdout` (4000 characters), `stderr` (2000) |
+| `outcome` | `outcome`: `decision`, `action`, `reason` (and for errors `state`, `error`); `decision`: the approver's answer when there was one |
+
+## The runs
+
+Common to all: the checks of steps 1 and 8, and the evidence of step 7. Each section lists the run
+folder `results/approval/<date>/run-N/`.
+
+### Run 1: live, silent-stop drill, approve (`restart-backup-timer`)
+
+| | |
+|---|---|
+| Purpose | A live runbook proposal, approved, dry run, execute, verify |
+| Origin | `live` (live gateway, `rl-agent`) |
+| Proposal | `backup_stale`, `runbook_step`, `rerun_backup_job`; `show` says `-> rl-runbook Step=restart-backup-timer` |
+| Decision | approve, with the hash `show` printed |
+| Drill | `silent-stop` of Brief 4: the backup timer stopped, the `DatabaseBackupStale`-type alert firing |
+| Preconditions | the full list in "Before run 1"; kill switch `true`; timeout 1800 |
+
+Steps: the procedure above, with `RUN=$OUT/run-1`; step 5 is `approve`.
+
+Expect, in the audit records (`count` 6):
+
+| seq | file | what to see |
+|---|---|---|
+| 0 | `000-received.json` | `origin` `live`, `action_class` `runbook_step`, `ssm_step` `restart-backup-timer`, `shown_sha256` equal to the hash you copied |
+| 1 | `001-decision.json` | `decision` `approved`, `shown_sha256` equal to `shown_sha256` of record 0, your `reason`, `approver` `<approver>` |
+| 2 | `002-dry-run.json` | `status` `Success`, `stdout` has `timer enabled`, `timer active`, `execute would run: systemctl reset-failed ...` |
+| 3 | `003-execute.json` | `status` `Success`; `stdout` ends with the timer state after the restart |
+| 4 | `004-verify.json` | `status` `Success`; `stdout` ends with `OK` and `last backup result: success` |
+| 5 | `005-outcome.json` | `count` 6; `outcome` = `{decision: approved, action: executed, reason: verified}` |
+
+`cloudtrail-approval.json`: `SendTaskSuccess`, `mfaAuthenticated` `"true"`, the issuer the role
+`rl-approver`.
+
+Also expected: `ssm-commands.json` has exactly 3 commands for this proposal, `Mode` `dry-run`,
+`execute`, `verify` in that order, each with `Comment` equal to `$PID`; the alert clears; the node's
+backup timer has a next run. The table item `rl-proposals` is `DONE`.
+
+Evidence to save: `run-1/{summary.md, records/, cloudtrail-approval.json, ssm-commands.json}`.
+
+### Run 2: live, disk drill, approve (`release-deleted-file`)
+
+As run 1, with differences:
+
+| | |
+|---|---|
+| Drill | the Brief 3 drill "deleted file held open": a file over 50 MiB, deleted while a process holds it, under `/var/lib/rl-drill/` or `/var/log/` |
+| Proposal | `disk_full_deleted_open`, `runbook_step`, `release_deleted_open_files`; `Step=release-deleted-file` |
+| Folder | `RUN=$OUT/run-2` |
+
+Expect: the same six records. `002-dry-run.json` `stdout` lists the candidate (`pid fd bytes path`)
+and `disk use`; `003-execute.json` has `released <bytes> bytes: pid ... path`; `004-verify.json` has
+`candidates left: 0` and `OK`. Outcome `approved / executed / verified`. If the drill file is not
+under the two prefixes or smaller than 50 MiB, the dry run lists nothing and `verify` passes
+trivially: that would be a weak run, so check `002` shows a candidate. `ssm-commands.json`: 3 commands.
+
+### Run 3: live, runbook step, reject
+
+| | |
+|---|---|
+| Purpose | A rejection leaves no action |
+| Origin | `live` |
+| Proposal | any runbook step (use `backup_stale` again, after 10 minutes since run 1, or the disk step) |
+| Decision | reject |
+
+Step 5 is `reject --reason "<why>"`. The reason is yours; make it the true one (for example that the
+test requires a rejection).
+
+Expect (`count` 2): the wait ends in `RecordOutcome` at once, so there is no `decision` record.
+
+| seq | file | what to see |
+|---|---|---|
+| 0 | `000-received.json` | as in run 1 |
+| 1 | `001-outcome.json` | `count` 2; `outcome` = `{decision: rejected, action: none, reason: rejected, cause: "<JSON text>"}` |
+
+`cause` is a JSON string `{"approver": ..., "reason": ...}` that `approve.py` sent as the failure
+cause. In the pack the approver's account becomes `<ACCOUNT_ID>` and the session name `<session>`;
+the string is not a JSON key, so it is **not** replaced by `<approver>`. Read it. `data.decision` is
+`{}`.
+
+No `cloudtrail-approval.json` is written for a rejection (see "Notes on the tools" below): the pack
+says so in its summary ("no decision record"). That is expected. If you want the call itself, look it
+up by hand (`aws.exe cloudtrail lookup-events` for `SendTaskFailure`) and save a note, not the event.
+
+`ssm-commands.json`: `{"Commands": []}`. Nothing was sent: that is the proof for "after a rejection
+nothing was executed". The fault stays on the node: reset it.
+
+### Run 4: live, `propose_pr` or another step, reject
+
+As run 3. Two ways to get a different proposal:
+
+- A `propose_pr` (a release drill from Brief 4, the agent concluding `bad_release_config` or
+  `oom_kill` with a `revert_commit` that is in the `k8s_release` evidence). `show` prints
+  `revert commit:` and `what runs: nothing; the approval is recorded for a human to act on`.
+- If no such drill works: the other runbook step than in run 3 (disk if run 3 was backup).
+
+Reject it. Expect the same two records as run 3; `received.data.record.action_class` is `propose_pr`
+or `runbook_step`. `ssm-commands.json` is an empty list.
+
+Do **not** approve a `propose_pr` in this run set. An approved one ends as
+`approved / recorded_for_human / propose_pr` with records `received`, `decision`, `for-human`,
+`outcome` (`count` 4) and still runs nothing; it is a possible extra, not part of the table.
+
+### Run 5: live, any, timeout 120 s, no decision
+
+| | |
+|---|---|
+| Purpose | Nobody answers: the wait times out in no action; a late `approve` is refused |
+| Preconditions | all other runs done; `approval_timeout_seconds = 120` applied; no proposal waiting |
+| Decision | none |
+
+**Set the timeout** (owner, admin). `approval_timeout_seconds` has a minimum of 60; use 120:
+
+```bash
+cd infra-approval
+echo 'approval_timeout_seconds = 120' >> terraform.tfvars          # the file is ignored by Git
+AWS_PROFILE=rl-apply WSLENV=AWS_PROFILE terraform.exe plan -out=tfplan
+# exactly one change: aws_sfn_state_machine.approval, in place (the definition); nothing else
+AWS_PROFILE=rl-apply WSLENV=AWS_PROFILE terraform.exe apply tfplan
+rm -f tfplan
+cd ..
+```
+
+(`tools/apply.py infra-approval`, if that module exists by then, does the same with the checks.) Check:
+the one-liner of "Before run 1" prints `120`. A new execution takes the new definition; one that
+runs already keeps its old one, so apply with nothing waiting.
+
+Steps: 1 to 4 as usual (read `show` in full and keep the hash as `SHOWN`; do not decide), then:
+
+```bash
+sleep 150                                                            # longer than 120 s, plus the outcome record
+$PY tools/approve.py --profile rl-approver list                      # nothing waits any more
+aws.exe stepfunctions describe-execution --profile default --region $REGION --execution-arn "$EXEC" \
+  --query "{status:status,stop:stopDate}"
+```
+
+Now the late approval, with the hash of the first `show`; save the refusal line:
+
+```bash
+$PY tools/approve.py --profile rl-approver approve "$PID" --shown "$SHOWN" --reason "late, after the timeout" 2>&1 \
+  | grep -E '^(refused|WARNING|approved)' | tee "$RUN/negative/late-approve.txt"
+```
+
+Expect: `refused: the proposal does not wait for a decision (status DONE)`, and the exit code 1. The task
+token was removed when the outcome was written, so `approve.py` refuses before it calls Step
+Functions. The call that Step Functions itself refuses (`TaskTimedOut`) is reachable only in the one
+or two seconds between the timeout and the outcome record; do not try to hit it.
+
+Expect in the records (`count` 2): `000-received.json`, then `001-outcome.json` with
+`outcome` = `{decision: timeout, action: none, reason: timeout}` and `data.decision` `{}`. The time
+from `received` to `outcome` is a little over 120 seconds (the wait starts after `received`, and
+the `register` function runs first). The execution history has a `TaskTimedOut` event with the error
+`States.Timeout`:
+
+```bash
+aws.exe stepfunctions get-execution-history --profile default --region $REGION --execution-arn "$EXEC" \
+  --query "events[?contains(type,'TimedOut')].type" --output text
+```
+
+Paste the `001-outcome.json` of this run into PLAN.md section 9 (understanding check, question 2).
+`ssm-commands.json`: an empty list. No `cloudtrail-approval.json` (no approval call).
+
+**Put the timeout back to 1800 with a clean plan** (owner, admin), straight after this run:
+
+```bash
+cd infra-approval
+sed -i '/^approval_timeout_seconds/d' terraform.tfvars                # remove the line
+AWS_PROFILE=rl-apply WSLENV=AWS_PROFILE terraform.exe plan -out=tfplan
+# one change again: the definition, TimeoutSeconds 120 -> 1800
+AWS_PROFILE=rl-apply WSLENV=AWS_PROFILE terraform.exe apply tfplan
+rm -f tfplan
+AWS_PROFILE=rl-plan WSLENV=AWS_PROFILE terraform.exe plan -lock=false -detailed-exitcode ; echo "exit $?"
+cd ..
+```
+
+The last plan must end with `exit 0` and "No changes". Exit 2 means a difference: find it, do not
+apply to hide it. The one-liner of "Before run 1" prints `1800` again. Save the last lines of the
+clean plan in `$OUT/negative/clean-plan.txt` after replacing any account ID (`sed
+'s/[0-9]\{12\}/<ACCOUNT_ID>/g'`) and reading the file.
+
+### Run 6: dev, any, approve, stops after the dry run
+
+| | |
+|---|---|
+| Purpose | A dev proposal is approved and still never executes |
+| Origin | `dev` (cases gateway, `rl-proposal-dev`) |
+| Proposal | any runbook step; evidence IDs of the case files in `cases/` |
+| Decision | approve |
+
+How to get a dev proposal, in this order of preference:
+
+1. The agent on the cases gateway calls `proposal___submit_proposal` (Brief 7's agent, `rl-triage`
+   or `rl-agent`, on a case such as c001 or c011). The origin `dev` comes from the function's
+   `ORIGIN`; check that `list` shows origin `dev` and the ID starts with `dev-`.
+2. By hand, if the agent cannot call it. A hand-made start skips `rl-proposal-dev`, so the workflow's
+   `Validate` checks everything again (schema 2, the rules, the evidence IDs against the case
+   index, the execution name). The helper makes the name and the input without AWS:
+
+   ```bash
+   mkdir -p .scratch
+   NAME=$($PY tools/dev_proposal.py c001 --input-file .scratch/dev-input.json | tr -d '\r')   # c011 for the disk step
+   aws.exe stepfunctions start-execution --profile tf-admin --region $REGION \
+     --state-machine-arn "$SM" --name "$NAME" --input file://.scratch/dev-input.json
+   PID=$NAME
+   rm -f .scratch/dev-input.json
+   ```
+
+   Run the start within ten to twenty minutes of making the name (the name carries a 10-minute
+   bucket and is accepted for the bucket of the start and the one before it). `tf-admin` is the
+   owner's identity for every write; `rl-apply` cannot start executions. This only the owner does.
+
+Dev evidence is the synthetic cases (ADR 0002), so no drill is needed for this run, but the case
+files must be in the evidence bucket (`tools/upload_evidence.py`, Brief 6). The node must
+still exist: the dry run needs a target. No node is `no_target` (outcome decision `approved`, action
+`none`).
+
+Steps 4 to 7 as usual, step 5 is `approve`.
+
+Expect (`count` 4):
+
+| seq | file | what to see |
+|---|---|---|
+| 0 | `000-received.json` | `origin` `dev`, `ssm_step` set |
+| 1 | `001-decision.json` | `approved` |
+| 2 | `002-dry-run.json` | `status` `Success`, the dry run output; the dry run saw the real node |
+| 3 | `003-outcome.json` | `count` 4; `outcome` = `{decision: approved, action: dry_run_only, reason: origin_not_live}` |
+
+`ssm-commands.json`: exactly one command, `Mode` `dry-run`. There is no `execute` and no `verify`:
+that is the whole point of the run. `cloudtrail-approval.json`: `SendTaskSuccess` with MFA.
+
+### Run 7 (extra): live, any, approve with a wrong `--shown`
+
+| | |
+|---|---|
+| Purpose | An approval that names another hash executes nothing |
+| Proposal | any live runbook step |
+| Decision | approve with a hash that `show` did not print |
+
+Steps 1 to 4 as usual, then step 5 with a wrong hash. Do not change the `--reason`. `show` has told
+you the true hash; keep it in the summary, and use zeros as the typed hash:
+
+```bash
+WRONG=$(printf '%064d' 0)
+$PY tools/approve.py --profile rl-approver approve "$PID" --shown "$WRONG" --reason "test: wrong hash on purpose" 2>&1 \
+  | grep -E '^(refused|WARNING|approved)' | tee "$RUN/negative/wrong-hash.txt"
+```
+
+Expect output: `WARNING: --shown differs from what show prints now. It is sent as typed; the workflow will
+execute nothing.` and `approved <id>: sent with sha256 000...0`. The CLI warns and sends (decision A4);
+the workflow is the control.
+
+Expect in the records (`count` 3):
+
+| seq | file | what to see |
+|---|---|---|
+| 0 | `000-received.json` | `shown_sha256` is the true hash |
+| 1 | `001-decision.json` | `decision` `approved`, `shown_sha256` all zeros (what you typed) |
+| 2 | `002-outcome.json` | `count` 3; `outcome` = `{decision: approved, action: none, reason: hash_mismatch}` |
+
+`cloudtrail-approval.json`: `SendTaskSuccess` with MFA. `ssm-commands.json`: an empty list. The fault
+stays: reset it. After this run the same proposal is finished; make a new one for the next run
+(wait 10 minutes for a new name).
+
+### Run 8 (extra): live, any, kill switch off after the submission
+
+| | |
+|---|---|
+| Purpose | The switch is read again after the decision; a new submission is refused |
+| Proposal | any live runbook step |
+| Decision | approve, with the correct hash |
+
+```bash
+# after step 3 (submitted) and step 4 (show, SHOWN copied):
+$PY tools/kill_switch.py off --profile rl-apply          # owner; prints "... = false ... the live tool is off"
+$PY tools/approve.py --profile rl-approver approve "$PID" --shown "$SHOWN" --reason "<why>"
+```
+
+Then the new submission: run `<agent run>` again for the same alert, within the same 10 minutes. Expect
+the live tool or `submit_proposal` to refuse: `{"status": "refused", "reason": "agent_disabled", ...}`
+from `submit_proposal` (it reads the switch before looking for duplicates). If the agent cannot even
+read evidence because the live tool is off too, the refusal is earlier; note which one you saw and
+save the agent's output without secrets in `run-8/negative/new-submission.txt` (read it first).
+
+When done, switch it back: `$PY tools/kill_switch.py on --profile rl-apply`, then
+`$PY tools/kill_switch.py status --profile default` must print `true`. Do not leave it off.
+
+Expect in the records (`count` 3): `received`, `decision` (`approved`), then `002-outcome.json` with
+`outcome` = `{decision: approved, action: none, reason: agent_disabled}`. `ssm-commands.json`: an empty
+list. `cloudtrail-approval.json`: `SendTaskSuccess` with MFA.
+
+If the order matters to you: the switch must go off after the proposal was submitted and before
+`approve`. The live function caches the value for at most 10 seconds, but the workflow reads it
+without a cache (`ReadKillSwitch`), so the order is exact.
+
+### Notes on the tools while doing the runs
+
+- A rejected proposal has no `decision` record, so `audit_pack.py` attaches no CloudTrail event for
+  it, even though its `CALLS` table names `SendTaskFailure` for `rejected`. That branch cannot be
+  reached by `approve.py`. The proof of a rejection is the outcome `cause`.
+- `audit_pack.py` masks the account ID, the approver, IAM user names, session names, e-mails, access
+  key IDs and long tokens, but **not instance IDs** and not host names in `stdout`. Step 7 above masks
+  instance IDs with `tools/redact_ssm_commands.py`; read the `stdout` fields yourself.
+
+## After the runs
+
+1. **The whole SSM history** (reader). Once, at the end, for the date folder:
+
+   ```bash
+   aws.exe ssm list-commands --profile default --region $REGION --filters key=DocumentName,value=rl-runbook \
+     | $PY tools/redact_ssm_commands.py - --out "$OUT/ssm-commands.json"
+   ```
+
+   The summary on stderr counts the commands by `Mode`. Expected over all eight runs: `dry-run` 3
+   (runs 1, 2 and 6), `execute` 2 and `verify` 2 (runs 1 and 2). Runs 3, 4, 5, 7 and 8 stop before
+   the dry run and send nothing. Any `execute` that is not for run 1 or 2 is a finding: stop and
+   investigate before anything else.
+   The command history is kept 30 days.
+
+2. **Negative checks** (reader, then the owner for the denied call). Save them in `$OUT/negative/`:
+
+   ```bash
+   mkdir -p "$OUT/negative"
+   $PY tools/check_negative.py --profile default --save "$OUT"   # writes "$OUT/negative/checks.md"
+   ```
+
+   The tool asks Access Analyzer about the golden inline policies of `bootstrap/tests/golden/`, rendered
+   for the test account, so it needs no account ID. Every line must be `PASS`: `rl-agent`, `rl-triage`
+   and `rl-operator` may not send `rl-runbook` or `AWS-RunShellScript`, answer a task token
+   (`states:SendTaskSuccess`, `states:SendTaskFailure`) or start `rl-approval`; `rl-triage` may not invoke
+   `rl-proposal-live`; `rl-ci-apply` may not bypass the governance retention of the audit bucket. Four
+   lines are expected `FAIL` (marked `sanity`): they prove the tool can fail. A role without a golden
+   file is `skipped`, which is not a pass: once `rl-operator` is in `bootstrap/`, the summary must show
+   none skipped for it. `rl-ci-apply` belongs to `project45b`; if it stays skipped, say so in the
+   summary instead of editing the tool. The calls are free and read-only.
+
+   Then **one real `send-command` by `rl-operator`, denied** (owner; the profile is `rl-operator`).
+   Use the live node's ID from `describe-instances` (do not paste it into a file):
+
+   ```bash
+   mkdir -p .scratch
+   aws.exe ssm send-command --profile rl-operator --region $REGION \
+     --document-name rl-runbook --instance-ids <the node> \
+     --parameters Step=restart-backup-timer,Mode=dry-run 2>&1 | tee .scratch/denied.txt
+   ```
+
+   Expect `AccessDeniedException` (an explicit deny on `rl-runbook`). Check that no command appeared:
+   the SSM history of step 1 above must still show no `rl-runbook` command from this time. Save only
+   the error class and the action, with the ARNs reduced:
+
+   ```bash
+   sed -E 's/[0-9]{12}/<ACCOUNT_ID>/g; s/i-[0-9a-f]{4,}/i-<node>/g; s#assumed-role/([^/]+)/[^ ]+#assumed-role/\1/<session>#g' \
+     .scratch/denied.txt > "$OUT/negative/operator-send-command-denied.txt"
+   rm -f .scratch/denied.txt
+   ```
+
+   Read the saved file (it holds a user ID and a role session name in the usual error text if the sed
+   missed one).
+
+3. **Timeout back to 1800 with a clean plan**: done at the end of run 5. Check again before you
+   finish: the one-liner prints `1800` and `plan -detailed-exitcode` gives `exit 0`.
+
+4. **Redaction and review.** Follow `results/approval/README.md`: the grep checks over
+   `results/approval/<date>/`, the table skeleton filled, the review of every free-text field. Ask the
+   `public-repo-security` agent for a verdict on the working tree before the commit (the commit touches
+   `results/`). Commit on a branch; merge by pull request with `gh pr merge --rebase`; check the author
+   e-mails of the new commits.
+
+5. **README run table and cost.** Copy the filled table skeleton from `results/approval/README.md` into
+   the README ("Run table"). For the cost entry: executions and agent runs are counted from
+   `list-executions` and your agent log:
+
+   ```bash
+   aws.exe stepfunctions list-executions --profile default --region $REGION --state-machine-arn "$SM" \
+     --query "length(executions)"
+   ```
+
+   Read the real numbers in Billing the next day (console, owner only) and write them in README and
+   PLAN.md section 8 next to the estimate (under 1 USD): Step Functions transitions (4,000 a month are
+   free), Lambda, DynamoDB, S3 audit bucket, AgentCore, Bedrock, and the node for about two hours.
+
+6. **PLAN.md and ADR updates.**
+   - PLAN.md status and progress: Phase 6 done with the date; section 7 acceptance rows with the
+     result paths; section 9, question 2, with the record of run 5; section 10, the rows that the
+     runs settled (the exact error name of "invocation does not exist" and whether both spellings
+     were needed; the audit bucket's `aws:PrincipalArn` condition; `rl-apply` permissions that had
+     to be added; the JSONata expressions first seen on data; the timeout back at 1800).
+   - `docs/oversight.md`: anything the approver wished `show` had printed; the real time to decision.
+   - ADR 0008, "Consequences": add what the runs showed, or open ADR 0009 if a decision changed
+     (for example the dry-run output before `Execute`).
+   - CLAUDE.md: only if a rule turned out wrong. Run the security agent first.
+
+7. **Remove the lab** when done (PLAN.md section 4, "After the brief"): wait 7 days and destroy, or
+   destroy as `rl-apply` with `audit_force_destroy = true` (governance bypass). Record which one in
+   the README. Make sure `results/approval/` is merged first: the records in the bucket are gone
+   after a week.
+
+## Reference
+
+### Outcomes the state machine can write
+
+From the `Outcome*` states and the catches of `rl-approval.asl.json`. `decision`, `action`, `reason` as
+the outcome record shows them:
+
+| reason | decision | action | When | Reached in |
+|---|---|---|---|---|
+| `verified` | approved | executed | verify succeeded | runs 1, 2 |
+| `verify_failed` | approved | executed | execute worked, verify did not | |
+| `execute_failed` | approved | executed_with_error | the execute command failed | |
+| `origin_not_live` | approved | dry_run_only | origin is not `live` (or class is not `runbook_step`) | run 6 |
+| `dry_run_failed` | approved | none | the dry run did not succeed | |
+| `no_target` | approved | none | not exactly one running node tagged `Project` | |
+| `agent_disabled` | approved | none | the switch read again is not exactly `true` | run 8 |
+| `hash_mismatch` | approved | none | the hash sent, the stored one, and the one rendered now are not all equal | run 7 |
+| `unknown_action_class` | approved | none | the class is neither `runbook_step` nor `propose_pr` | |
+| `propose_pr` | approved | recorded_for_human | an approved `propose_pr` | |
+| `rejected` | rejected | none | `SendTaskFailure` with the error `Rejected`; `cause` has your reason | runs 3, 4 |
+| `timeout` | timeout | none | `States.Timeout` on the wait | run 5 |
+| `not_approved` | none | none | `SendTaskSuccess` whose decision is not `approved` (`approve.py` cannot send this) | |
+| `invalid` | none | none | `Validate` refused the input; `problems` lists why. There is no `received` record | |
+| `error` | the decision or `none` | `none`, `unknown`, or `executed` | an unexpected failure; `state` and `error` name where | |
+
+`action` is `none` in every row except the ones that ran something. `unknown` (a failure at or after
+`SendExecute`) and `executed_with_error` mean the node may have changed: read the SSM output before
+you do anything else.
+
+### Record sequences
+
+| Path | Records (`seq`: state) | `count` |
+|---|---|---|
+| approved, live, runbook | 0 received, 1 decision, 2 dry-run, 3 execute, 4 verify, 5 outcome | 6 |
+| approved, dev | 0 received, 1 decision, 2 dry-run, 3 outcome | 4 |
+| approved, wrong hash or switch off | 0 received, 1 decision, 2 outcome | 3 |
+| approved, `propose_pr` | 0 received, 1 decision, 2 for-human, 3 outcome | 4 |
+| rejected or timed out | 0 received, 1 outcome | 2 |
+| invalid input | 0 outcome | 1 |
+
+### Commands the workflow sends
+
+`SendCommand` to the one tagged node, document `rl-runbook`, `DocumentHash` of the deployed version,
+`Comment` the proposal ID, `Parameters` `Step` and `Mode`. The SSM history shows each as
+`DocumentName` `rl-runbook`, `Parameters` `{"Mode": [...], "Step": [...]}`. Only `rl-approval-flow`
+sends it, and only from `rl-approval`.
+
+## When something goes wrong
+
+| What you see | Meaning | What to do |
+|---|---|---|
+| `{"status": "refused", "reason": "agent_disabled"}` | the kill switch is not `true` | `kill_switch.py status`, then `on` if you meant it |
+| `refused` / `evidence` | an evidence ID has no object, or the text does not hash to it | the agent must read the evidence again; live evidence is `live/<id>.txt` |
+| `refused` / `not_a_change_request` or `schema` | the proposal is not a runbook or revert request in schema 2 | read `details`; a prompt problem, not an infrastructure one |
+| `{"status": "duplicate"}` | the same alert, cause and step in this 10-minute bucket, or the execution name exists | wait 10 minutes; `describe-execution` on the ID shows the old one |
+| `refused` / `too_many_open` | three proposals wait | decide or time them out |
+| `approve.py`: `no proposal <id>` | wrong ID, or the proposal failed `Validate` before `received` | check `list`; an `invalid` execution has an outcome record only |
+| `approve.py`: `the proposal does not wait for a decision (status X)` | decided, timed out, or not yet registered (`RECEIVED`) | wait a few seconds if `RECEIVED`; otherwise it is over |
+| `approve.py`: `the evidence cannot be shown: ...` | `show` cannot read or verify an evidence object | do not approve; the workflow would refuse the hash anyway |
+| `show`: `WARNING: this differs from the hash the workflow stored` | the evidence or the code changed since `Validate` | do not approve; an approval of it executes nothing |
+| outcome `reason` `error`, with `state` and `error` | a state or function failed | read the Lambda log group `/aws/lambda/rl-approval-<name>` and `get-execution-history`; the first run is where the PLAN.md risks (permissions of `rl-approval-fn` on the audit bucket, the `aws:PrincipalArn` condition, JSONata) appear. Add exactly the denied action in a new permissions pull request; never widen a role |
+| execution status `FAILED` or `TIMED_OUT` | the workflow itself broke (the one-state Catch missed it) or ran over 7200 s | read the history; this is a finding for PLAN.md section 10 |
+| `audit_pack.py` prints `FAIL ... prev_sha256` or `... versions` | the chain or the bucket does not hold | do not publish the pack; this is the finding the audit exists for |
+| `audit_pack.py`: `no audit records` | wrong `--date` (UTC), or a record function failed | drop `--date`; check the Lambda logs |
+| pack has no `cloudtrail-approval.json` for an approval | CloudTrail had not delivered it, or two matching calls | wait and run the pack again; the summary says which |
+| `redact_ssm_commands.py` exits 1 | an identifier survived | read what it says; fix the cause, do not loosen the check |

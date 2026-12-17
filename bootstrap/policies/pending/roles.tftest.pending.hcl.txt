@@ -1,0 +1,170 @@
+# NOT RUN: this file ends in .txt so that `terraform test` ignores it.
+#
+# Paste into bootstrap/tests/roles.tftest.hcl in the same pull request that wires rl-operator into
+# bootstrap/roles.tf (PLAN.md, Phase 1 step 3), after Brief 7's takeover. Names assume that
+# `output.role_documents["rl-operator"]` exists, rendered for account 111122223333 as the others are.
+#
+# Part A: the new run block (append at the end of the file).
+# Part B: edits to four existing asserts. Each one is written against the current text of
+#         roles.tftest.hcl; without them the new Deny statements make the old asserts fail, which is
+#         correct for the old wording ("every statement is an Allow", "no SendCommand statement names
+#         rl-runbook") and wrong for a Deny.
+
+# ---------------------------------------------------------------------------------------------------
+# Part A
+# ---------------------------------------------------------------------------------------------------
+
+run "rl_operator_cannot_run_or_change_the_runbook_or_the_approval" {
+  command = plan
+
+  # An explicit Deny covers every action that can run or change rl-runbook. An Allow elsewhere in
+  # the role (Brief 3's, Brief 7's, a future one) cannot override it.
+  assert {
+    condition = length(setsubtract(
+      toset(["ssm:SendCommand", "ssm:CreateDocument", "ssm:UpdateDocument", "ssm:UpdateDocumentDefaultVersion", "ssm:UpdateDocumentMetadata", "ssm:ModifyDocumentPermission", "ssm:DeleteDocument", "ssm:CreateAssociation", "ssm:CreateAssociationBatch", "ssm:UpdateAssociation"]),
+      toset(flatten([
+        for name, policy in output.role_documents["rl-operator"].inline_policies : [
+          for s in policy.Statement : flatten([s.Action])
+          if s.Effect == "Deny" && contains(flatten([s.Resource]), "arn:aws:ssm:eu-north-1:111122223333:document/rl-runbook")
+        ]
+      ]))
+    )) == 0
+    error_message = "rl-operator must carry an explicit Deny of every action that runs or changes document/rl-runbook."
+  }
+
+  # The workflow: no start, stop or change of the state machine, no task result, whatever else is allowed.
+  assert {
+    condition = length(setsubtract(
+      toset(["states:StartExecution", "states:StopExecution", "states:UpdateStateMachine", "states:DeleteStateMachine"]),
+      toset(flatten([
+        for name, policy in output.role_documents["rl-operator"].inline_policies : [
+          for s in policy.Statement : flatten([s.Action])
+          if s.Effect == "Deny" && contains(flatten([s.Resource]), "arn:aws:states:eu-north-1:111122223333:stateMachine:rl-approval")
+        ]
+      ]))
+    )) == 0
+    error_message = "rl-operator must carry an explicit Deny of start, stop and changes of the state machine rl-approval."
+  }
+
+  assert {
+    condition = length(setsubtract(
+      toset(["states:SendTaskSuccess", "states:SendTaskFailure"]),
+      toset(flatten([
+        for name, policy in output.role_documents["rl-operator"].inline_policies : [
+          for s in policy.Statement : flatten([s.Action])
+          if s.Effect == "Deny" && contains(flatten([s.Resource]), "*") && try(s.Condition.StringEquals["aws:RequestedRegion"], "") == "eu-north-1"
+        ]
+      ]))
+    )) == 0
+    error_message = "rl-operator must carry an explicit Deny of states:SendTaskSuccess and states:SendTaskFailure (region condition, no resource type)."
+  }
+
+  # The audit bucket: no write, no delete, no way around the lock. Bucket and objects both named.
+  assert {
+    condition = length(setsubtract(
+      toset(["s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:BypassGovernanceRetention", "s3:PutObjectRetention", "s3:PutObjectLegalHold", "s3:PutBucketObjectLockConfiguration", "s3:PutBucketPolicy", "s3:DeleteBucketPolicy", "s3:DeleteBucket"]),
+      toset(flatten([
+        for name, policy in output.role_documents["rl-operator"].inline_policies : [
+          for s in policy.Statement : flatten([s.Action])
+          if s.Effect == "Deny"
+          && contains(flatten([s.Resource]), "arn:aws:s3:::rl-audit-111122223333-eu-north-1")
+          && contains(flatten([s.Resource]), "arn:aws:s3:::rl-audit-111122223333-eu-north-1/*")
+        ]
+      ]))
+    )) == 0
+    error_message = "rl-operator must carry an explicit Deny of writes, deletes and lock bypass on the audit bucket and its objects."
+  }
+
+  # No Allow names rl-runbook, a document wildcard or "*" for SendCommand, and no Allow grants a
+  # document change at all; SendCommand targets are rl-drill, rl-evidence, rl-sync (Brief 3) and the
+  # lab's tagged instances, nothing else.
+  assert {
+    condition = alltrue(flatten([
+      for name, policy in output.role_documents["rl-operator"].inline_policies : [
+        for s in policy.Statement : [
+          for r in flatten([s.Resource]) :
+          contains([
+            "arn:aws:ssm:eu-north-1:111122223333:document/rl-drill",
+            "arn:aws:ssm:eu-north-1:111122223333:document/rl-evidence",
+            "arn:aws:ssm:eu-north-1:111122223333:document/rl-sync",
+          ], r) || (r == "arn:aws:ec2:eu-north-1:111122223333:instance/*" && try(s.Condition.StringEquals["ssm:resourceTag/Project"], "") == "aws-reliability-lab")
+        ] if s.Effect == "Allow" && contains(flatten([s.Action]), "ssm:SendCommand")
+      ]
+    ]))
+    error_message = "rl-operator may send only rl-drill, rl-evidence and rl-sync, and only to instances tagged Project = aws-reliability-lab."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for name, policy in output.role_documents["rl-operator"].inline_policies : [
+        for s in policy.Statement : [
+          for a in flatten([s.Action]) : !contains([
+            "ssm:CreateDocument", "ssm:UpdateDocument", "ssm:UpdateDocumentDefaultVersion", "ssm:UpdateDocumentMetadata",
+            "ssm:ModifyDocumentPermission", "ssm:DeleteDocument", "ssm:CreateAssociation", "ssm:CreateAssociationBatch", "ssm:UpdateAssociation",
+            "states:SendTaskSuccess", "states:SendTaskFailure", "states:StartExecution", "states:StopExecution",
+            "s3:BypassGovernanceRetention", "s3:DeleteObject", "s3:DeleteObjectVersion",
+          ], a)
+        ] if s.Effect == "Allow"
+      ]
+    ]))
+    error_message = "No Allow of rl-operator may name an action that changes a document, answers or starts the workflow, or deletes or bypasses the audit lock."
+  }
+
+  # Deny statements are the only ones that name "*" with something other than Allow; each carries the
+  # region condition (already enforced for every "*" statement by statements_follow_the_wildcard_rules).
+}
+
+# ---------------------------------------------------------------------------------------------------
+# Part B: edits to the existing asserts of roles.tftest.hcl
+# ---------------------------------------------------------------------------------------------------
+#
+# B1. run "statements_follow_the_wildcard_rules", the assert with the error message
+#     "Statements are Allow with Sid, Effect, Action, Resource and optional Condition only ...".
+#     Brief 3's operator policy has Deny statements (and today a NotResource Deny, see the README of
+#     this directory); allow Deny for rl-operator and keep every other role Allow-only:
+#
+#       condition = alltrue(flatten([
+#         for role, doc in output.role_documents : [
+#           for name, policy in doc.inline_policies : [
+#             for s in policy.Statement :
+#             (s.Effect == "Allow" || (role == "rl-operator" && s.Effect == "Deny"))
+#             && length(setsubtract(keys(s), ["Sid", "Effect", "Action", "Resource", "Condition"])) == 0
+#           ]
+#         ]
+#       ]))
+#       error_message = "Statements are Allow (rl-operator also Deny) with Sid, Effect, Action, Resource and optional Condition only: no NotAction, NotResource or Principal."
+#
+# B2. Same run, the assert "Every S3 statement other than s3:CreateBucket carries s3:ResourceAccount".
+#     The audit-bucket Deny of rl-operator deliberately has NO s3:ResourceAccount condition: a Deny
+#     that only applies to buckets of this account would let a same-named foreign bucket through.
+#     Add `&& s.Effect == "Allow"` to the `if` of that assert (condition of the form
+#     `... if anytrue(...) && toset(...) != toset(["s3:CreateBucket"]) && s.Effect == "Allow"`).
+#
+# B3. Run "dangerous_actions_stay_where_they_belong", the assert "ssm:SendCommand belongs to
+#     rl-tool-live and rl-approval-flow only." Change the role list to
+#     ["rl-tool-live", "rl-approval-flow", "rl-operator"], and keep the Allow-only meaning by
+#     adding `s.Effect == "Allow"` to its statement filter, so a Deny of SendCommand never fails it:
+#
+#       for s in policy.Statement : !contains(flatten([s.Action]), "ssm:SendCommand")
+#         if s.Effect == "Allow" && !contains(["rl-tool-live", "rl-approval-flow", "rl-operator"], role)
+#
+# B4. Same run, the assert "Only rl-approval-flow may send rl-runbook; no SendCommand statement names a
+#     document wildcard or \"*\"." It must skip Deny statements (the rl-operator Deny names
+#     document/rl-runbook on purpose): extend the final filter to
+#     `if role != "rl-approval-flow" && s.Effect == "Allow" && contains(flatten([s.Action]), "ssm:SendCommand")`.
+#
+# B5. The "\"*\" only for the twelve listed actions" assert needs no change: the rl-operator Deny on
+#     "*" names states:SendTaskSuccess and states:SendTaskFailure only, both already listed. The
+#     comment of the next assert ("states:SendTaskSuccess and states:SendTaskFailure belong to
+#     rl-approver only") needs the same treatment as B3: add `s.Effect == "Allow"` to its filter,
+#     otherwise the Deny of rl-operator fails it:
+#
+#       for s in policy.Statement : role == "rl-approver"
+#         if s.Effect == "Allow" && length(setintersection(toset(flatten([s.Action])), ["states:SendTaskSuccess", "states:SendTaskFailure"])) > 0
+#
+#     Likewise "states:StartExecution belongs to rl-proposal-fn only": add `s.Effect == "Allow" &&` to
+#     its `if`, and for "s3:BypassGovernanceRetention belongs to rl-apply only" too.
+#
+# B6. Brief 3's own statements (`ssm:UpdateDocument*` in DenySessionsAndDocumentChanges, and the
+#     NotResource Deny DenyOtherDocuments) break "No action may contain a wildcard" and the
+#     no-NotResource rule of B1. The takeover pull request has to rewrite them (see the README).
