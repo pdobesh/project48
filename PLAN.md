@@ -151,6 +151,20 @@ request; the Brief 8 files are new paths, so the merge touches only `bootstrap/`
 `CLAUDE.md`, `README.md`, `.claude/`, the workflows, `.gitignore`, and `tools/package_lambda.py`
 with its test (two new zips; the cases zip now carries every `rl_common` module).
 
+**Brief 7 brought over (2026-12-17).** One pull request brought `project47` at `016726a` over, on the
+base `project46` at `78c1b83` (Brief 6 B1 to B3, already here): Brief 6 B4 and B5 (the offline decision
+matrix, vended logs), the agent code `agent/`, the root `infra-agent/`, the roles `rl-agent`,
+`rl-ci-agent-plan` and `rl-ci-agent-deploy`, the managed policy `rl-agent-stack`, the workflows
+`agent.yml` and `package.yml`, and ADR 0007. Why now: the state of `bootstrap/` is shared, so a plan
+from a tree without these roles would destroy them. What is **not** brought over: the state move of
+Brief 7 decision D7 (`4da20da`, state prefix `project47` and the tag `Repo = project47`): it is merged
+when the owner moves the state, and then this tree takes it. `state_prefix` stays `project46`. What
+was decided while merging: `CLAUDE.md` and the reviewer rules keep this brief's rules and add the agent
+rules and the Brief 7 role checks; CI here keeps no AWS access (the two CI roles trust the repository
+`project47`, and no job of theirs is brought over); the wildcard-resource list of the roles test has
+nineteen actions; the "only gateway roles invoke a function" assertion is back, with
+`rl-approval-flow` as the one other holder (the Brief 8 audit-bucket assertion had replaced it).
+
 ---
 
 ## 3. Decisions fixed up front
