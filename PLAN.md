@@ -158,12 +158,21 @@ matrix, vended logs), the agent code `agent/`, the root `infra-agent/`, the role
 `agent.yml` and `package.yml`, and ADR 0007. Why now: the state of `bootstrap/` is shared, so a plan
 from a tree without these roles would destroy them. What is **not** brought over: the state move of
 Brief 7 decision D7 (`4da20da`, state prefix `project47` and the tag `Repo = project47`): it is merged
-when the owner moves the state, and then this tree takes it. `state_prefix` stays `project46`. What
+when the owner moves the state, and then this tree takes it (done, see the next note). What
 was decided while merging: `CLAUDE.md` and the reviewer rules keep this brief's rules and add the agent
 rules and the Brief 7 role checks; CI here keeps no AWS access (the two CI roles trust the repository
 `project47`, and no job of theirs is brought over); the wildcard-resource list of the roles test has
 nineteen actions; the "only gateway roles invoke a function" assertion is back, with
 `rl-approval-flow` as the one other holder (the Brief 8 audit-bucket assertion had replaced it).
+
+**State move taken over (2026-12-17).** The owner moved the states of `bootstrap/` and `infra/` to
+`project47/bootstrap` and `project47/infra` (the old `project46/bootstrap` key holds a delete marker
+since 18:09 UTC) and applied `bootstrap/` from `project47` with its commit `4da20da`. A plan from this
+tree against the old key therefore saw an empty state and wanted to create all 62 resources. The
+follow-up pull request takes `4da20da` over: `state_prefix = project47`, the tag `Repo = project47` in
+`bootstrap/` and `infra/` (the deployed value), `rl-plan` reading exactly the two keys plus
+`project48/infra-approval`. The local `bootstrap/backend.hcl` must name
+`project47/bootstrap/terraform.tfstate`. Not taken over: `4715a07` (the OIDC jobs).
 
 ---
 

@@ -48,7 +48,7 @@ TEMPLATE_VARS = {
     "model_id": "amazon.nova-lite-v1:0",
     "project_tag": TAG,
     "state_bucket": f"tfstate-{A}-{R}",
-    "state_prefix": "project46",
+    "state_prefix": "project47",
     "evidence_bucket": f"rl-evidence-{A}-{R}",
     "approval_state_key": "project48/infra-approval",
     "state_machine": "rl-approval",

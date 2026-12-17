@@ -25,7 +25,8 @@
           },
           "Effect": "Allow",
           "Resource": [
-            "arn:aws:s3:::tfstate-111122223333-eu-north-1/project46/*/terraform.tfstate",
+            "arn:aws:s3:::tfstate-111122223333-eu-north-1/project47/bootstrap/terraform.tfstate",
+            "arn:aws:s3:::tfstate-111122223333-eu-north-1/project47/infra/terraform.tfstate",
             "arn:aws:s3:::tfstate-111122223333-eu-north-1/project48/infra-approval/terraform.tfstate"
           ],
           "Sid": "StateRead"
