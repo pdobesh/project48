@@ -6,7 +6,10 @@ never by the agent, and every state leaves a record in a bucket with Object Lock
 `eu-north-1`, AWS Free plan account. Brief 8 of the reliability lab series.
 
 The plan and all decisions are in [PLAN.md](PLAN.md). The tree started as a copy of `project47` at
-`ba1c969` (= `project46` at `6a35da8`); everything about Briefs 5 to 7 below comes from there.
+`ba1c969` (= `project46` at `6a35da8`); everything about Briefs 5 to 7 below comes from there. Brief 6
+up to B3 and `project47` at `016726a` (the agent code `agent/`, the root `infra-agent/`, the agent and CI
+roles in `bootstrap/`) are brought over, so that `bootstrap/` does not destroy the roles of Brief 7
+that share its state (PLAN.md, section 2).
 
 Status (2026-12-16): everything that needs no AWS is written, with tests:
 - the roles in `bootstrap/`;

@@ -56,6 +56,9 @@ TEMPLATE_VARS = {
     "audit_bucket": f"rl-audit-{A}-{R}",
     "approval_topic": "rl-approval-waiting",
     "agent_runtime": "rl_agent",
+    "agent_state": "project47/infra-agent/terraform.tfstate",
+    "plans_prefix": "project47/plans",
+    "artifacts_bucket": f"rl-artifacts-{A}-{R}",
 }
 
 # Sids of Brief 3's operator policy (project43, infra/bootstrap/operator.tf): the part must not reuse one.

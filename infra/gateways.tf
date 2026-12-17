@@ -3,6 +3,7 @@
 #          (LOG_ONLY until the live matrix passes, decision C5).
 #   live   Phase B3. Created in ENFORCE with the engine attached: it denies every call until its
 #          own policies exist (policy_engine.tf), so it fails closed during its own creation.
+# Phase B5 turns on both gateways' log and trace deliveries (var.gateway_deliveries).
 #
 # The roles come from bootstrap/ (decision I1). rl-apply cannot read IAM, so their ARNs are built here
 # from the account; tests/tool_gateway.tftest.hcl checks them against bootstrap/'s golden files.
@@ -26,6 +27,7 @@ module "cases_gateway" {
   tools             = local.tools
   mcp_version       = var.mcp_version
   policy_engine     = { arn = aws_bedrockagentcore_policy_engine.tools.policy_engine_arn, mode = var.cases_policy_mode }
+  deliveries        = var.gateway_deliveries
   tags              = local.tags
 }
 
@@ -43,5 +45,19 @@ module "live_gateway" {
   tools             = local.tools
   mcp_version       = var.mcp_version
   policy_engine     = { arn = aws_bedrockagentcore_policy_engine.tools.policy_engine_arn, mode = "ENFORCE" }
+  deliveries        = var.gateway_deliveries
   tags              = local.tags
+}
+
+# The live gateway's MCP endpoint for Brief 7 (PLAN.md decision D7): infra-agent/ reads it with
+# data "aws_ssm_parameter" and passes it to the Runtime. The URL is not a secret. rl-apply may manage
+# exactly this name (bootstrap/policies/rl-apply.json.tftpl, AgentParameters); rl-plan and
+# rl-ci-agent-plan may read it.
+resource "aws_ssm_parameter" "gateway_url" {
+  name           = "/rl/agent/gateway-url"
+  description    = "MCP endpoint of the live gateway rl-tools-live (project47, decision D7)."
+  type           = "String"
+  tier           = "Standard"
+  insecure_value = module.live_gateway.gateway_url # not a secret; shown in plans and tests
+  tags           = local.tags
 }

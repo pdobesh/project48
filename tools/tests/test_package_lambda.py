@@ -20,7 +20,7 @@ pkg = importlib.util.module_from_spec(SPEC)
 sys.modules["package_lambda_tool"] = pkg
 SPEC.loader.exec_module(pkg)
 
-RL_COMMON = sorted(f"rl_common/{p.name}" for p in (pkg.REPO / "rl_common").glob("*.py"))
+RL_COMMON = sorted(f"rl_common/{p.name}" for p in (pkg.REPO / "rl_common").glob("*.py") if p.name not in pkg.AGENT_ONLY)
 EXPECTED = sorted(
     [
         "gateway/__init__.py",
