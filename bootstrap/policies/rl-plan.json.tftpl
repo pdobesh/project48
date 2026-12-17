@@ -17,7 +17,8 @@
       "Effect": "Allow",
       "Action": "s3:GetObject",
       "Resource": [
-        "arn:${partition}:s3:::${state_bucket}/${state_prefix}/*/terraform.tfstate",
+        "arn:${partition}:s3:::${state_bucket}/${state_prefix}/bootstrap/terraform.tfstate",
+        "arn:${partition}:s3:::${state_bucket}/${state_prefix}/infra/terraform.tfstate",
         "arn:${partition}:s3:::${state_bucket}/${approval_state_key}/terraform.tfstate"
       ],
       "Condition": {

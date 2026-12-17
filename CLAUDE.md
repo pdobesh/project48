@@ -3,11 +3,13 @@
 Learning project "Brief 8: Human approval and audit trail". The plan, phases and decisions are in
 PLAN.md. The tree started as a copy of `pdobesh/project47` at `ba1c969` (= `project46` at
 `6a35da8`). Brief 6 up to its Session B3 and Brief 7 up to `project47` at `016726a` (Session A, the
-agent as code, and the Session B1 decisions) are brought over; later Brief 6 and Brief 7 work still
-lands in `project46` and `project47` until those briefs end and is brought over in a further pull
-request (PLAN.md, section 2, "Order"). Until then nothing in `infra/` or `infra-agent/` is applied
-from this repository; `bootstrap/` is applied from here only for the roles of Brief 8, and its plan
-must show no destroy; `infra-approval/` is this brief's own root. The IAM roles of Brief 7 (`rl-agent`, `rl-ci-agent-*`) are carried here only so that
+agent as code, and the Session B1 decisions) are brought over, with the state move of Brief 7
+decision D7: the states of `bootstrap/` and `infra/` live under `project47/` (`project46` is
+archived). Later Brief 7 work still lands in `project47` until that brief ends and is brought over in
+a further pull request (PLAN.md, section 2, "Order"). `bootstrap/` shares its state with `project47`
+and is applied from here only for the roles of Brief 8, and its plan must show no destroy. Nothing
+in `infra/` or `infra-agent/` is applied from this repository; `infra-approval/` is this brief's own
+root. The IAM roles of Brief 7 (`rl-agent`, `rl-ci-agent-*`) are carried here only so that
 `bootstrap/` does not destroy them: their GitHub OIDC trust names `project47`, not this repository.
 
 This repository is **public**. Every commit on every branch is published and stays in history.
@@ -126,8 +128,9 @@ This repository is **public**. Every commit on every branch is published and sta
   the new commits' author emails.
 - Repository files are written in English.
 - Region `eu-north-1` only (the account's SCP allows no other).
-- Tags: `Project = aws-reliability-lab`, `Repo = project48`, `ManagedBy = <root module>`. AgentCore
-  gateway targets and policies take no tags: that is the one exception.
+- Tags: `Project = aws-reliability-lab`, `Repo = project48` in `infra-approval/` (`project47` in
+  `bootstrap/` and `infra/`, which share the state of `project47`), `ManagedBy = <root module>`.
+  AgentCore gateway targets and policies take no tags: that is the one exception.
 - Python 3.12 for the Lambda functions and the tools; Python 3.13 for the agent, its tests and the
   Runtime (Brief 7 PLAN.md, A1). Lambda code imports only the standard library, `rl_common`,
   `approval` and `gateway` at module level; boto3 inside functions. On Windows, call AWS from Python
