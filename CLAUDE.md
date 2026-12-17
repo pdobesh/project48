@@ -42,7 +42,7 @@ This repository is **public**. Every commit on every branch is published and sta
   `approval/tests/test_state_machine_graph.py` must stay green; never weaken it to make a change pass.
 - Every parameter of every `rl-*` SSM document has `allowedValues` or an anchored `allowedPattern`
   (`approval/tests/test_ssm_documents.py`). A document's content is loaded with `file()` from
-  `<root>/ssm/<name>.yaml`, never inline.
+  `<root>/ssm/<name>.yaml` (`infra/` keeps Brief 6's `rl-evidence` in `documents/`), never inline.
 - The origin of a proposal comes from the function's `ORIGIN`, set by Terraform. Never from the
   caller, never from the approver's decision.
 - `tools/approve.py` prints sanitized evidence first, then the policy result, then the agent's

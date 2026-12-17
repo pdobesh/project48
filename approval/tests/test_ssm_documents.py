@@ -37,7 +37,7 @@ def test_every_terraform_document_loads_its_file(tf: Path):
         assert not inline, f"{tf.name}: aws_ssm_document.{label} has inline content"
         assert name and stem, f"{tf.name}: aws_ssm_document.{label} must set name and content = file(...ssm/<name>.yaml)"
         assert stem == name, f"{tf.name}: aws_ssm_document.{label} loads ssm/{stem}.yaml for document {name}"
-        assert (tf.parent / "ssm" / f"{stem}.yaml").is_file()
+        assert (tf.parent / "ssm" / f"{stem}.yaml").is_file() or (tf.parent / "documents" / f"{stem}.yaml").is_file()
 
 
 @pytest.mark.parametrize("name", sorted(n for n in documents() if n.startswith("rl-")))

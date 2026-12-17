@@ -8,6 +8,9 @@
 #
 # Templates take only the scalar placeholders in local.template_vars, written as ${name}. The
 # account ID comes from the caller identity, so no account ID is in Git.
+#
+# Session B (B1) adds rl-tool-live, rl-gateway-live and rl-agent; observability.tf adds Transaction
+# Search and the resource policies that log and trace deliveries need.
 
 data "aws_caller_identity" "current" {}
 
@@ -30,6 +33,7 @@ locals {
     proposal_table     = "rl-proposals"
     audit_bucket       = "rl-audit-${local.account_id}-${var.region}"
     approval_topic     = "rl-approval-waiting"
+    agent_runtime      = var.agent_runtime_name
   }
 
   # --- trust policies -------------------------------------------------------------------------
@@ -67,7 +71,7 @@ locals {
   # As in the AgentCore Gateway documentation: the service may assume the role only for a gateway
   # of this account whose ID starts with the gateway's name (IDs are <name>-<suffix>).
   trust_gateway = {
-    for gateway in ["rl-tools-cases"] : gateway => {
+    for gateway in ["rl-tools-cases", "rl-tools-live"] : gateway => {
       Version = "2012-10-17"
       Statement = [{
         Sid       = "AgentCoreGateway"
@@ -82,6 +86,26 @@ locals {
         }
       }]
     }
+  }
+
+  # The execution role of the Brief 7 agent: AgentCore Runtime may assume it only for a runtime of
+  # this account named like var.agent_runtime_name (runtime IDs are <name>-<suffix>). The AgentCore
+  # documentation's example allows any AgentCore resource of the account (":*"); this is narrower,
+  # and Brief 7's first deploy proves it (PLAN.md, B1 progress).
+  trust_runtime = {
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "AgentCoreRuntime"
+      Effect    = "Allow"
+      Principal = { Service = "bedrock-agentcore.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+      Condition = {
+        StringEquals = { "aws:SourceAccount" = local.account_id }
+        ArnLike = {
+          "aws:SourceArn" = "arn:${local.partition}:bedrock-agentcore:${var.region}:${local.account_id}:runtime/${var.agent_runtime_name}-*"
+        }
+      }
+    }]
   }
 
   # Brief 8: Step Functions may assume rl-approval-flow only for the state machine rl-approval of
@@ -172,6 +196,21 @@ locals {
       path        = "/"
       description = "Human approver (tools/approve.py): send a task result, read proposals, evidence and executions. MFA required."
       trust       = local.trust_approvers
+    }
+    "rl-tool-live" = {
+      path        = "/rl/"
+      description = "Lambda rl-tool-live: read the kill switch, run rl-evidence on lab instances, store results under live/."
+      trust       = local.trust_lambda
+    }
+    "rl-gateway-live" = {
+      path        = "/rl/"
+      description = "Gateway rl-tools-live: invoke rl-tool-live and ask the policy engine."
+      trust       = local.trust_gateway["rl-tools-live"]
+    }
+    "rl-agent" = {
+      path        = "/rl/"
+      description = "Brief 7 agent on AgentCore Runtime: one model, both gateways, its own telemetry."
+      trust       = local.trust_runtime
     }
   }
 }

@@ -1,13 +1,15 @@
 """Build the zip of a Lambda function (decision T5; Brief 8 decision G4).
 
     python tools/package_lambda.py cases                    # writes build/lambda/rl-tool-cases.zip
+    python tools/package_lambda.py live                     # writes build/lambda/rl-tool-live.zip
     python tools/package_lambda.py cases --out other.zip
     python tools/package_lambda.py approval                 # build/lambda/rl-approval.zip (four functions)
     python tools/package_lambda.py proposal                 # build/lambda/rl-proposal.zip (dev and live)
 
 The zip keeps the repository layout, so the handler finds its files the same way in a test and in
-Lambda (handler gateway.functions.cases.handler.lambda_handler). It holds:
-  gateway/__init__.py  gateway/functions/__init__.py  gateway/functions/tool_input.py
+Lambda (handler gateway.functions.<function>.handler.lambda_handler). It holds:
+  gateway/__init__.py  gateway/functions/__init__.py
+  gateway/functions/common.py  gateway/functions/tool_input.py
   gateway/functions/<function>/__init__.py  gateway/functions/<function>/handler.py
   gateway/tools.schema.json
   gateway/runbook_map.json      built now by tools/build_runbook_map.py from the sample rules
@@ -50,7 +52,7 @@ for folder in (REPO, TOOLS):  # run as a script, or loaded by path from a test
 import build_case_index  # noqa: E402
 import build_runbook_map  # noqa: E402
 
-FUNCTIONS = {"cases": "rl-tool-cases", "approval": "rl-approval", "proposal": "rl-proposal"}  # name -> zip name
+FUNCTIONS = {"cases": "rl-tool-cases", "live": "rl-tool-live", "approval": "rl-approval", "proposal": "rl-proposal"}  # name -> zip name
 OUT_DIR = REPO / "build" / "lambda"
 RUNBOOK_MAP = "gateway/runbook_map.json"
 CASE_INDEX = "rl_common/case_index.json"
@@ -73,6 +75,7 @@ def sources(function: str) -> list[str]:
         names = [
             "gateway/__init__.py",
             "gateway/functions/__init__.py",
+            "gateway/functions/common.py",
             "gateway/functions/tool_input.py",
             f"gateway/functions/{function}/__init__.py",
             f"gateway/functions/{function}/handler.py",
@@ -85,8 +88,8 @@ def sources(function: str) -> list[str]:
 
 
 def built_files(function: str) -> dict[str, bytes]:
-    """The files built now rather than copied: the runbook map for cases, the case index for the others."""
-    if function == "cases":
+    """The files built now rather than copied: the runbook map for both gateways, the case index for the others."""
+    if function in ("cases", "live"):
         try:
             return {RUNBOOK_MAP: build_runbook_map.render(build_runbook_map.build()).encode("utf-8")}
         except build_runbook_map.MapError as exc:

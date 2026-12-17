@@ -1,0 +1,18 @@
+# gitleaks configuration: the default rules, plus one documented fake.
+#
+# The synthetic case backup-02 carries a made-up Bearer token so that the redaction tests have a JWT
+# to hide (docs/adr/0002-synthetic-evidence.md, "Fake secrets used to test redaction"). Its payload is
+# {"sub":"backup-job"} and its signature is the text "foobarbazqux": it was never issued by anything
+# and opens nothing. Only this exact token is allowed; any other JWT is still reported.
+
+title = "project48"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The made-up Bearer token of synthetic case backup-02 (ADR 0002)."
+regexTarget = "match"
+regexes = [
+  '''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJzdWIiOiJiYWNrdXAtam9iIn0\.Zm9vYmFyYmF6cXV4''',
+]

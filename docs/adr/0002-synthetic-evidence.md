@@ -34,7 +34,9 @@ tools, the expected answers and the evaluation stay the same.
   - the AWS documentation example key pair (`AKIAIOSFODNN7EXAMPLE` and its `...EXAMPLEKEY` secret) in
     `backup-01` (job log) and `oom-02` (pod environment); secret scanning treats them as examples;
   - a database URL password `Winter2026!` in the `release-01` ConfigMap diff;
-  - a Bearer token with the made-up payload `{"sub":"backup-job"}` in the `backup-02` job log;
+  - a Bearer token with the made-up payload `{"sub":"backup-job"}` in the `backup-02` job log; its
+    signature is the text `foobarbazqux`. gitleaks' `jwt` rule reports it, so `.gitleaks.toml` allows
+    exactly this token (and no other JWT);
   - `dba-oncall@example.com` in the `backup-01` job log.
   The tests in `triage-agent/tests/` assemble any other secret-shaped value at run time, so no such literal
   sits in the repository. Recordings must contain `[REDACTED:<kind>]` in place of every one of these.
