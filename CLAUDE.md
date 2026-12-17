@@ -69,7 +69,8 @@ This repository is **public**. Every commit on every branch is published and sta
 - Claude's AWS identity is the IAM user `claude-ro` (profile `default`, read-only). Claude uses it for
   checks and for `terraform plan -lock=false`. The owner's identity for every write is `tf-admin`.
 - Owner-only, never Claude: `terraform apply`, `tools/apply.py`, the profiles `tf-admin`,
-  `rl-apply`, `rl-operator` and `rl-approver`, `tools/approve.py approve|reject`, any
+  `rl-apply`, `rl-operator` and `rl-approver`, `tools/approve.py approve|reject`,
+  `tools/open_pr.py`, any
   `send-command`, `start-execution`, `send-task-*`, the kill switch, changes to `~/.aws/config`, the
   AWS console. On GitHub: secrets, variables, environments, rulesets and repository settings.
   `.claude/settings.json` denies these commands. **Claude never approves or rejects a proposal,

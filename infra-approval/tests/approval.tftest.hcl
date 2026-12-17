@@ -11,6 +11,13 @@ mock_provider "aws" {
   }
 
   override_resource {
+    target = aws_sns_topic.waiting
+    values = {
+      arn = "arn:aws:sns:eu-north-1:111122223333:rl-approval-waiting"
+    }
+  }
+
+  override_resource {
     target = aws_ssm_document.runbook
     values = {
       hash = "abababababababababababababababababababababababababababababababab"
@@ -208,3 +215,51 @@ run "a_missing_package_stops_the_plan" {
   }
   expect_failures = [var.approval_package]
 }
+
+run "the_waiting_mail_is_optional_and_carries_no_address_in_code" {
+  command = apply
+
+  assert {
+    condition     = output.approval_documents.notify.name == "rl-approval-waiting" && output.approval_documents.notify.kms_key == "alias/aws/sns"
+    error_message = "The topic is rl-approval-waiting, encrypted with alias/aws/sns."
+  }
+
+  assert {
+    condition     = output.approval_documents.notify.subscriptions == 0
+    error_message = "Without approval_notify_email there is no subscription."
+  }
+
+  assert {
+    condition     = output.approval_documents.functions.register.environment.NOTIFY_TOPIC == "arn:aws:sns:eu-north-1:111122223333:rl-approval-waiting"
+    error_message = "register publishes to the topic of this root only."
+  }
+
+  assert {
+    condition     = alltrue([for key, f in output.approval_documents.functions : key == "register" || !contains(keys(f.environment), "NOTIFY_TOPIC")])
+    error_message = "Only register publishes."
+  }
+}
+
+run "a_mail_address_comes_from_tfvars_and_is_checked" {
+  command = plan
+
+  variables {
+    approval_notify_email = "approver@example.com"
+  }
+
+  assert {
+    condition     = length(aws_sns_topic_subscription.approver) == 1 && aws_sns_topic_subscription.approver[0].protocol == "email"
+    error_message = "An address gives one e-mail subscription."
+  }
+}
+
+run "rejects_a_malformed_mail_address" {
+  command = plan
+
+  variables {
+    approval_notify_email = "not an address"
+  }
+
+  expect_failures = [var.approval_notify_email]
+}
+

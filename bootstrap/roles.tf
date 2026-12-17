@@ -29,6 +29,7 @@ locals {
     state_machine      = "rl-approval"
     proposal_table     = "rl-proposals"
     audit_bucket       = "rl-audit-${local.account_id}-${var.region}"
+    approval_topic     = "rl-approval-waiting"
   }
 
   # --- trust policies -------------------------------------------------------------------------

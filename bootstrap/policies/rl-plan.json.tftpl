@@ -218,6 +218,17 @@
       "Resource": "arn:${partition}:dynamodb:${region}:${account_id}:table/${proposal_table}"
     },
     {
+      "Sid": "WaitingMailTopicRead",
+      "Effect": "Allow",
+      "Action": [
+        "sns:GetTopicAttributes",
+        "sns:ListTagsForResource",
+        "sns:GetSubscriptionAttributes",
+        "sns:ListSubscriptionsByTopic"
+      ],
+      "Resource": "arn:${partition}:sns:${region}:${account_id}:${approval_topic}"
+    },
+    {
       "Sid": "DescribeParametersInRegion",
       "Effect": "Allow",
       "Action": "ssm:DescribeParameters",

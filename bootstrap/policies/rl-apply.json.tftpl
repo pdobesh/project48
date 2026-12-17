@@ -102,6 +102,24 @@
       "Resource": "arn:${partition}:dynamodb:${region}:${account_id}:table/${proposal_table}"
     },
     {
+      "Sid": "WaitingMailTopic",
+      "Effect": "Allow",
+      "Action": [
+        "sns:CreateTopic",
+        "sns:DeleteTopic",
+        "sns:GetTopicAttributes",
+        "sns:SetTopicAttributes",
+        "sns:ListTagsForResource",
+        "sns:TagResource",
+        "sns:UntagResource",
+        "sns:Subscribe",
+        "sns:Unsubscribe",
+        "sns:GetSubscriptionAttributes",
+        "sns:ListSubscriptionsByTopic"
+      ],
+      "Resource": "arn:${partition}:sns:${region}:${account_id}:${approval_topic}"
+    },
+    {
       "Sid": "AuditBucketLockAndLifecycle",
       "Effect": "Allow",
       "Action": [

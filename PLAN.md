@@ -28,6 +28,10 @@ Written with tests, without AWS:
   findings on 9 roles; 90 of 90 simulated pairs as expected, 52 of them for Brief 8).
 - Phase 4 code: `submit_proposal` and its tool schema with tests. Open: targets, Cedar (Session B).
 - Phase 5: `tools/approve.py` with tests (same hash as the workflow; markers for ESC, CR, bidi).
+- OPTIONAL items (2026-12-17), code and tests: the e-mail when a proposal waits (SNS topic in
+  `infra-approval/`, published by `register`, `sns:Publish` for `rl-approval-fn` only); the
+  CloudTrail event of the approval call in `tools/audit_pack.py` (management events, Event
+  history); `tools/open_pr.py` (revert only, SHA must be in the `k8s_release` evidence).
 - Phase 7, the parts without runs: `docs/oversight.md`, ADR 0008, `tools/audit_pack.py`. Open:
   the README run table and the session cost (after Phase 6).
 
@@ -219,7 +223,7 @@ The AI never does these.
 │   ├── targets.tf  cedar.tf           # Phase 4
 │   ├── ssm/rl-runbook.yaml  statemachine/rl-approval.asl.json  policies/rl-audit.json.tftpl
 │   └── tests/approval.tftest.hcl
-├── tools/approve.py  audit_pack.py  check_ssm_docs.py
+├── tools/approve.py  audit_pack.py  check_ssm_docs.py  open_pr.py
 ├── results/approval/<date>/
 └── docs/oversight.md  docs/adr/0008-approval-workflow.md
 ```

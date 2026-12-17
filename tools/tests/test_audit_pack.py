@@ -33,7 +33,7 @@ RECORD = {
 }
 STEPS = [
     ("received", {"alert": "BackupStale"}),
-    ("decision", {"decision": "approved", "shown_sha256": "a" * 64, "reason": "evidence matches", "approver": APPROVER}),
+    ("decision", {"decision": {"decision": "approved", "shown_sha256": "a" * 64, "reason": "evidence matches", "approver": APPROVER}}),
     ("dry-run", {"status": "Success", "stdout": "would restart rl-backup.timer"}),
     ("execute", {"status": "Success", "stdout": "restarted"}),
     ("verify", {"status": "Success", "stdout": "ok"}),
@@ -111,7 +111,7 @@ def test_a_complete_chain_gives_a_redacted_pack(tmp_path):
     text = "".join(p.read_text(encoding="utf-8") for p in out_dir.rglob("*") if p.is_file())
     assert ACCOUNT not in text and "botocore-session" not in text and "someone" not in text
     decision = json.loads((out_dir / "records" / "001-decision.json").read_text(encoding="utf-8"))
-    assert decision["data"]["approver"] == "<approver>" and decision["data"]["reason"] == "evidence matches"
+    assert decision["data"]["decision"]["approver"] == "<approver>" and decision["data"]["decision"]["reason"] == "evidence matches"
     assert decision["execution_arn"] == f"arn:aws:states:eu-north-1:<ACCOUNT_ID>:execution:rl-approval:{PID}"
     outcome = json.loads((out_dir / "records" / "005-outcome.json").read_text(encoding="utf-8"))
     assert outcome["data"]["by"] == "arn:aws:iam::<ACCOUNT_ID>:user/<user>"
@@ -194,10 +194,10 @@ def test_the_newest_date_with_records_is_found_and_date_narrows_the_search(tmp_p
 
 def test_free_text_loses_emails_key_ids_and_tokens(tmp_path):
     fake_key = "AKIA" + "Q" * 16  # assembled here, so no key-shaped literal sits in the repository
-    steps = [s if s[0] != "decision" else ("decision", {**s[1], "reason": f"ok per ops@example.com, key {fake_key}, token {'x' * 120}"}) for s in STEPS]
+    steps = [s if s[0] != "decision" else ("decision", {"decision": {**s[1]["decision"], "reason": f"ok per ops@example.com, key {fake_key}, token {'x' * 120}"}}) for s in STEPS]
     code, lines, out_dir = build(FakeAuditS3(chain_records(steps)), tmp_path)
     assert code == 0, lines
-    reason = json.loads((out_dir / "records" / "001-decision.json").read_text(encoding="utf-8"))["data"]["reason"]
+    reason = json.loads((out_dir / "records" / "001-decision.json").read_text(encoding="utf-8"))["data"]["decision"]["reason"]
     assert reason == "ok per <email>, key <access-key-id>, token <long-token>"
     summary = (out_dir / "summary.md").read_text(encoding="utf-8")
     assert all(len(word) < 100 for word in summary.split() if "`" not in word)
@@ -224,7 +224,90 @@ def test_main_uses_rl_plan_and_checks_the_date(tmp_path, capsys):
         seen["profile"] = profile
         return FakeAuditS3(chain_records()), ACCOUNT
 
-    assert audit_pack.main([PID, "--out", str(tmp_path / "p")], connect=connect) == 0
+    assert audit_pack.main([PID, "--out", str(tmp_path / "p"), "--cloudtrail-profile", "none"], connect=connect) == 0
     assert seen == {"profile": "rl-plan"}
     with pytest.raises(SystemExit):
         audit_pack.main([PID, "--date", "20-12-2026"], connect=connect)
+    seen.clear()
+    trail = FakeTrail([trail_event()])
+    assert audit_pack.main([PID, "--out", str(tmp_path / "q")], connect=connect, trail_connect=lambda p: seen.setdefault("trail", p) and trail) == 0
+    assert seen == {"profile": "rl-plan", "trail": "default"} and (tmp_path / "q" / "cloudtrail-approval.json").exists()
+
+
+class FakeTrail:
+    def __init__(self, events):
+        self.events = events
+        self.calls = []
+
+    def lookup_events(self, **kwargs):
+        self.calls.append(kwargs)
+        name = kwargs["LookupAttributes"][0]["AttributeValue"]
+        return {"Events": [{"CloudTrailEvent": json.dumps(e)} for e in self.events if e["eventName"] == name]}
+
+
+def trail_event(name="SendTaskSuccess", role="rl-approver", mfa="true", at="2026-12-20T10:00:40Z"):
+    return {
+        "eventTime": at, "eventName": name, "eventSource": "states.amazonaws.com", "awsRegion": "eu-north-1",
+        "eventID": "0f1e2d3c-0000-4000-8000-000000000001", "sourceIPAddress": "198.51.100.7", "userAgent": "aws-cli/2",
+        "requestParameters": {"taskToken": "HIDDEN_DUE_TO_SECURITY_REASONS", "output": "HIDDEN_DUE_TO_SECURITY_REASONS"},
+        "userIdentity": {
+            "type": "AssumedRole", "arn": f"arn:aws:sts::{ACCOUNT}:assumed-role/{role}/someone-session",
+            "accessKeyId": "ASIA" + "Q" * 16,
+            "sessionContext": {"sessionIssuer": {"userName": role, "arn": f"arn:aws:iam::{ACCOUNT}:role/{role}"},
+                               "attributes": {"mfaAuthenticated": mfa, "creationDate": "2026-12-20T09:58:00Z"}},
+        },
+    }
+
+
+def test_the_approval_call_is_attached_with_selected_fields_only(tmp_path):
+    trail = FakeTrail([trail_event(), trail_event(role="rl-triage")])
+    lines, out_dir = [], tmp_path / "pack"
+    assert audit_pack.build(FakeAuditS3(chain_records()), ACCOUNT, PID, None, out_dir, out=lines.append, trail=trail) == 0, lines
+    (call,) = trail.calls
+    assert call["StartTime"].isoformat() == "2026-12-20T09:51:00+00:00" and call["EndTime"].isoformat() == "2026-12-20T10:02:00+00:00"
+    text = (out_dir / "cloudtrail-approval.json").read_text(encoding="utf-8")
+    event = json.loads(text)
+    assert event["userIdentity"] == {"type": "AssumedRole", "arn": "arn:aws:sts::<ACCOUNT_ID>:assumed-role/rl-approver/<session>",
+                                     "sessionIssuer": "arn:aws:iam::<ACCOUNT_ID>:role/rl-approver", "mfaAuthenticated": "true",
+                                     "sessionCreated": "2026-12-20T09:58:00Z"}
+    for gone in ("requestParameters", "taskToken", "sourceIPAddress", "198.51.100.7", "ASIA", "userAgent", ACCOUNT, "someone"):
+        assert gone not in text
+    assert "SendTaskSuccess at 2026-12-20T10:00:40Z by rl-approver, MFA true" in (out_dir / "summary.md").read_text(encoding="utf-8")
+
+
+def test_an_approval_call_without_mfa_fails(tmp_path):
+    code, lines = audit_pack.build(FakeAuditS3(chain_records()), ACCOUNT, PID, None, tmp_path / "p", out=(out := []).append,
+                                   trail=FakeTrail([trail_event(mfa="false")])), out
+    assert code == 1 and "FAIL the approval call was made without MFA" in lines
+
+
+@pytest.mark.parametrize("events, note", [
+    ([], "0 SendTaskSuccess calls"),
+    ([trail_event(), trail_event(at="2026-12-20T10:00:50Z")], "2 SendTaskSuccess calls"),
+])
+def test_no_single_match_is_a_note_not_a_failure(tmp_path, events, note):
+    out_dir = tmp_path / "p"
+    assert audit_pack.build(FakeAuditS3(chain_records()), ACCOUNT, PID, None, out_dir, out=[].append, trail=FakeTrail(events)) == 0
+    assert note in (out_dir / "summary.md").read_text(encoding="utf-8") and not (out_dir / "cloudtrail-approval.json").exists()
+
+
+def test_a_rejection_looks_for_send_task_failure_and_a_timeout_for_nothing(tmp_path):
+    rejected = [s if s[0] != "decision" else ("decision", {"decision": {**s[1]["decision"], "decision": "rejected"}}) for s in STEPS]
+    trail = FakeTrail([trail_event(name="SendTaskFailure")])
+    assert audit_pack.build(FakeAuditS3(chain_records(rejected)), ACCOUNT, PID, None, tmp_path / "a", out=[].append, trail=trail) == 0
+    assert trail.calls[0]["LookupAttributes"][0]["AttributeValue"] == "SendTaskFailure"
+    timeout = [s for s in STEPS if s[0] != "decision"]
+    trail = FakeTrail([trail_event()])
+    assert audit_pack.build(FakeAuditS3(chain_records(timeout)), ACCOUNT, PID, None, tmp_path / "b", out=[].append, trail=trail) == 0
+    assert trail.calls == [] and "no decision record" in (tmp_path / "b" / "summary.md").read_text(encoding="utf-8")
+
+
+def test_a_refused_cloudtrail_lookup_is_a_note_and_the_pack_stands(tmp_path):
+    class Refusing:
+        def lookup_events(self, **kwargs):
+            raise fakes.AwsError("AccessDeniedException")
+
+    out_dir = tmp_path / "p"
+    assert audit_pack.build(FakeAuditS3(chain_records()), ACCOUNT, PID, None, out_dir, out=[].append, trail=Refusing()) == 0
+    assert "CloudTrail unavailable (AccessDeniedException)" in (out_dir / "summary.md").read_text(encoding="utf-8")
+

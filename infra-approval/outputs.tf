@@ -51,6 +51,11 @@ output "approval_documents" {
         environment = f.environment[0].variables
       }
     }
+    notify = {
+      name          = aws_sns_topic.waiting.name
+      kms_key       = aws_sns_topic.waiting.kms_master_key_id
+      subscriptions = length(aws_sns_topic_subscription.approver)
+    }
     table = {
       name     = aws_dynamodb_table.proposals.name
       hash_key = aws_dynamodb_table.proposals.hash_key

@@ -222,6 +222,17 @@
           "Sid": "ProposalTableRead"
         },
         {
+          "Action": [
+            "sns:GetTopicAttributes",
+            "sns:ListTagsForResource",
+            "sns:GetSubscriptionAttributes",
+            "sns:ListSubscriptionsByTopic"
+          ],
+          "Effect": "Allow",
+          "Resource": "arn:aws:sns:eu-north-1:111122223333:rl-approval-waiting",
+          "Sid": "WaitingMailTopicRead"
+        },
+        {
           "Action": "ssm:DescribeParameters",
           "Condition": {
             "StringEquals": {
