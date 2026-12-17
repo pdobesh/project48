@@ -41,6 +41,42 @@ Written with tests, without AWS:
 - Phase 7, the parts without runs: `docs/oversight.md`, ADR 0008, `tools/audit_pack.py`. Open:
   the README run table and the session cost (after Phase 6).
 
+Prepared offline (2026-12-17, pull request 7): the Phase 6 run book `docs/runs.md`, the layout and
+redaction rules of `results/approval/`, `tools/redact_ssm_commands.py`, `tools/dev_proposal.py`,
+`tools/check_negative.py` (Access Analyzer on the golden role policies), and the Brief 8 part of
+`rl-operator` as a pending template in `bootstrap/policies/pending/` with `tools/check_operator_part.py`.
+The run book was written from the code and has not been run.
+
+Open points found while preparing it (each from reading the code; check before relying on it):
+1. `tools/apply.py` has no module for `infra-approval/`; the run book gives manual `terraform.exe` steps.
+2. A rejection or a timeout writes only `000-received` and `001-outcome`; `RecordDecision` is skipped.
+   So `audit_pack.py` never attaches a CloudTrail event for a rejection (`CALLS["rejected"]` is dead),
+   and the approver and reason of a rejection are only in `outcome.data.outcome.cause`, where the
+   `<approver>` mask does not apply. Decide: write a decision record, or say so in `docs/oversight.md`.
+3. `audit_pack.redact` does not mask instance IDs (`instance_id` in the dry-run, execute and verify
+   records) or host names in `stdout`; the run book masks instance IDs afterwards with
+   `tools/redact_ssm_commands.py`. Better: mask them in `audit_pack.py`.
+4. A late `approve` after a timeout never reaches Step Functions: `approve.py` refuses it first, because
+   the outcome record removes the task token. `TaskTimedOut` is reachable only in a window of about a second.
+5. The Step Functions execution status is `SUCCEEDED` on every path, rejection and timeout included; the
+   outcome record is the proof, and the README should say so.
+6. `Validate` takes `origin` from the execution input; the control is IAM (only `rl-proposal-fn` and the
+   owner's admin identity can start executions). One sentence in `docs/oversight.md`.
+7. `rl-approver` has no `states:Describe*` although decision W5 says it reads the execution; `rl-plan`
+   has no `ssm:ListCommands` and no `states:DescribeExecution`. The run book reads with `--profile default`.
+8. `approve.py --profile` is a top-level option and goes before the sub-command; the MFA prompt may not
+   appear under WSL interop (the run book has a PowerShell fallback).
+9. Files under `results/gateway/` use `<account>`; `CLAUDE.md` says `<ACCOUNT_ID>`.
+10. A hand-made `dev` start (run 6, option 2) needs `tf-admin`: the apply role has no `StartExecution`.
+11. `rl-operator` takeover: Brief 3 names the role and documents `${project}-rl-operator`, `-rl-drill`,
+    `-rl-evidence` and tags the node `Project = project43`, while this tree expects the plain names and
+    `Project = aws-reliability-lab`; Brief 3's operator policy uses `ssm:UpdateDocument*` and `NotResource`,
+    which this tree's rules refuse; `rl-sync` stays allowed through Brief 3's statements; the pending
+    test asserts loosen five asserts to `Effect == "Allow"`; verify the resource type of
+    `ssm:UpdateAssociation` with the simulator. Details: `bootstrap/policies/pending/README.md`.
+12. The drill and agent commands of Briefs 3, 4 and 7 are placeholders in the run book (`<drill start>`,
+    `<drill reset>`, `<agent run>`).
+
 Plan written 2026-12-14, revised 2026-12-16 after Briefs 5b, 6 and 7 appeared. Facts marked
 *(checked <date>)* were read on that day: AWS documentation, the read-only profile `default`,
 `gh` with GET calls, and the trees of `project45b`, `project46` and `project47`.
