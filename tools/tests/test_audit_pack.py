@@ -281,6 +281,13 @@ def test_an_approval_call_without_mfa_fails(tmp_path):
     assert code == 1 and "FAIL the approval call was made without MFA" in lines
 
 
+def test_an_approval_call_without_mfa_is_a_note_when_the_owner_turned_mfa_off(tmp_path):
+    code, lines = audit_pack.build(FakeAuditS3(chain_records()), ACCOUNT, PID, None, tmp_path / "p", out=(out := []).append,
+                                   trail=FakeTrail([trail_event(mfa="false")]), mfa_required=False), out
+    assert code == 0 and not any("without MFA" in line and line.startswith("FAIL") for line in lines)
+    assert "MFA was not required for rl-approver in this run" in (tmp_path / "p" / "summary.md").read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("events, note", [
     ([], "0 SendTaskSuccess calls"),
     ([trail_event(), trail_event(at="2026-12-20T10:00:50Z")], "2 SendTaskSuccess calls"),

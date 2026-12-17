@@ -8,7 +8,7 @@ timeout. The function writes the token into the proposal's item and sets the sta
 the item is RECEIVED (written by the state Record). tools/approve.py reads the token from there.
 
 The token is not a secret (the execution history holds it too); the control is who may send a task
-result (rl-approver only, with MFA). It is never logged here.
+result (rl-approver only, with MFA unless the owner turned it off). It is never logged here.
 
 If NOTIFY_TOPIC is set, the function then publishes a short e-mail to that SNS topic (brief
 OPTIONAL): the proposal ID and the command to show it. No evidence, no agent text, no token: the

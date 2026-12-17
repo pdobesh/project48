@@ -36,7 +36,9 @@ SM=$(aws.exe stepfunctions list-state-machines --profile default --region $REGIO
 message: the ARN holds the account ID.
 
 If the MFA prompt of `approve.py` does not show in the WSL terminal, run the same command in
-PowerShell (`.venv\Scripts\python.exe tools\approve.py ...`).
+PowerShell (`.venv\Scripts\python.exe tools\approve.py ...`). With `approver_require_mfa = false` (this
+lab's setting) there is no prompt, `audit_pack.py` takes `--mfa-not-required`, and the CloudTrail event of
+the approval call shows `mfaAuthenticated` false; that is expected, not a finding.
 
 Who does what in this file:
 
@@ -44,7 +46,7 @@ Who does what in this file:
 |---|---|
 | agent | `rl-agent` through the live gateway, or `rl-triage`/`rl-agent` through the cases gateway (dev), calling the tool `proposal___submit_proposal`. Its Brief 7 run command is written `<agent run>` below. |
 | operator | the owner, starting or resetting a drill with the document `rl-drill` as `rl-operator` (Brief 4's commands, written `<drill start>` and `<drill reset>`). |
-| approver | the owner, `tools/approve.py` with the profile `rl-approver` (MFA code under 15 minutes old). |
+| approver | the owner, `tools/approve.py` with the profile `rl-approver` (MFA code under 15 minutes old, unless `approver_require_mfa` is false). |
 | owner (admin) | the owner with `tf-admin` or `rl-apply`: applies, the kill switch, a hand-made `start-execution`. |
 | reader | any read-only command with `--profile default` (what Claude can also run). |
 
@@ -76,7 +78,7 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
   `--allow-destroy` to get through.
 - [ ] **Apply order: bootstrap, then infra-approval.**
   1. `$PY tools/apply.py bootstrap` (as `tf-admin`; it asks you to type `apply`). It prints the
-     `~/.aws/config` blocks: add `[profile rl-approver]` with `mfa_serial`, and check `rl-plan` and
+     `~/.aws/config` blocks: add `[profile rl-approver]` (with `mfa_serial` when MFA is on), and check `rl-plan` and
      `rl-operator`.
   2. Package: `$PY tools/package_lambda.py approval` and `$PY tools/package_lambda.py proposal`
      (Linux zips are the reproducible ones; the script prints the hash). `rl_common/case_index.json`
@@ -100,8 +102,8 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
      `approval_notify_email = "<your address>"` in `infra-approval/terraform.tfvars` first and confirm
      the subscription mail AWS sends. The address never goes into a committed file.
 - [ ] **The approver works on its own.** `$PY tools/approve.py --profile rl-approver list` asks for the
-  MFA code and prints `no proposal waits for a decision`. That shows the role, the MFA condition and
-  the table read in one command.
+  MFA code (when MFA is on) and prints `no proposal waits for a decision`. That shows the role, the MFA
+  condition and the table read in one command.
 - [ ] **After the apply** (reader): `$PY tools/check_ssm_docs.py` (deployed `rl-runbook` equals the
   repository file, default version is the latest, not shared); `$PY tools/check_state_machine.py`;
   `aws.exe stepfunctions describe-state-machine --profile default --region $REGION --state-machine-arn "$SM" --query "{type:type,status:status}"`
@@ -511,7 +513,7 @@ Expect (`count` 4):
 | 3 | `003-outcome.json` | `count` 4; `outcome` = `{decision: approved, action: dry_run_only, reason: origin_not_live}` |
 
 `ssm-commands.json`: exactly one command, `Mode` `dry-run`. There is no `execute` and no `verify`:
-that is the whole point of the run. `cloudtrail-approval.json`: `SendTaskSuccess` with MFA.
+that is the whole point of the run. `cloudtrail-approval.json`: `SendTaskSuccess` (MFA true, or false when `approver_require_mfa` is off).
 
 ### Run 7 (extra): live, any, approve with a wrong `--shown`
 
@@ -542,7 +544,7 @@ Expect in the records (`count` 3):
 | 1 | `001-decision.json` | `decision` `approved`, `shown_sha256` all zeros (what you typed) |
 | 2 | `002-outcome.json` | `count` 3; `outcome` = `{decision: approved, action: none, reason: hash_mismatch}` |
 
-`cloudtrail-approval.json`: `SendTaskSuccess` with MFA. `ssm-commands.json`: an empty list. The fault
+`cloudtrail-approval.json`: `SendTaskSuccess` (MFA true, or false when `approver_require_mfa` is off). `ssm-commands.json`: an empty list. The fault
 stays: reset it. After this run the same proposal is finished; make a new one for the next run
 (wait 10 minutes for a new name).
 
@@ -571,7 +573,7 @@ When done, switch it back: `$PY tools/kill_switch.py on --profile rl-apply`, the
 
 Expect in the records (`count` 3): `received`, `decision` (`approved`), then `002-outcome.json` with
 `outcome` = `{decision: approved, action: none, reason: agent_disabled}`. `ssm-commands.json`: an empty
-list. `cloudtrail-approval.json`: `SendTaskSuccess` with MFA.
+list. `cloudtrail-approval.json`: `SendTaskSuccess` (MFA true, or false when `approver_require_mfa` is off).
 
 If the order matters to you: the switch must go off after the proposal was submitted and before
 `approve`. The live function caches the value for at most 10 seconds, but the workflow reads it

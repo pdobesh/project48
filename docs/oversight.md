@@ -5,9 +5,17 @@ not control. Brief 8; the decisions are in [PLAN.md](../PLAN.md) and
 [ADR 0008](adr/0008-approval-workflow.md).
 
 **One person holds every role here.** The owner deploys the lab, runs the agent, and approves. The
-separation below is shown, not practised. The approver role needs an MFA code that is less than 15
-minutes old, so a human has to act at the moment of approval. Tools on the laptop cannot approve
-with credentials they find lying around.
+separation below is shown, not practised. By default the approver role needs an MFA code that is less than
+15 minutes old, so a human has to act at the moment of approval and tools on the laptop cannot approve with
+credentials they find lying around.
+
+**This lab runs without that control.** The owner set `approver_require_mfa = false` in the gitignored
+`bootstrap/terraform.tfvars`. The role then trusts exactly the approver's IAM user and nothing else, but any
+process on the laptop that can read that user's access key can assume `rl-approver` and approve a
+proposal. What still holds: the AI assistant is not given that profile (`.claude/settings.json`), the
+workflow's gates (hash, kill switch, dry run, live origin) and the audit records, which show who assumed
+the role and when. What does not hold: that a human typed a code at the moment of approval. Turn the
+variable back to `true` and add an MFA device to restore it.
 
 ## What can change the node
 
@@ -146,7 +154,7 @@ The pack also holds the CloudTrail event of the approval call, `SendTaskSuccess`
 `SendTaskFailure` by `rl-approver`, when exactly one is found in the 10 minutes before the decision
 record. These are management events, free in Event history for 90 days. Only selected fields are
 kept: who, when, which call, and whether the session used MFA. The request parameters, the source
-IP address and the user agent are left out. A call without MFA fails the check. Finding no event is
+IP address and the user agent are left out. A call without MFA fails the check, except with `--mfa-not-required` (then it is a note in the pack). Finding no event is
 only a note, because CloudTrail can take minutes to deliver one.
 
 **Who can read the raw records:** `rl-plan`, read-only, for `audit_pack.py`. The read-only user
@@ -167,7 +175,8 @@ make a change visible. They do not make it impossible. In a company the next ste
 
 ## Limits
 
-- One person, one account. MFA shows that a human acted, not that a second person agreed.
+- One person, one account. With MFA on, it shows that a human acted, not that a second person agreed;
+  with `approver_require_mfa = false` it shows neither.
 - `release-deleted-file` truncates open deleted files over 50 MiB under two fixed prefixes. It
   judges files by path and size, not by meaning.
 - The task token is not a secret, and nothing treats it as one. The control is who may call

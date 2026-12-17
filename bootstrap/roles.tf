@@ -131,18 +131,25 @@ locals {
   # laptop could assume the role long after the human typed the code. The AWS CLI with mfa_serial
   # sends the code with AssumeRole itself, so its age there is close to zero.
   # claude-ro is a reader principal and can never be one of them (variables.tf).
+  #
+  # var.approver_require_mfa = false (the owner's explicit choice, in the gitignored tfvars) drops the
+  # condition and renames the statement, so the golden file and the test show which mode is in force.
   trust_approvers = {
     Version = "2012-10-17"
-    Statement = [{
-      Sid       = "HumanApproverWithFreshMfa"
-      Effect    = "Allow"
-      Principal = { AWS = var.approver_principal_arns }
-      Action    = "sts:AssumeRole"
-      Condition = {
-        Bool            = { "aws:MultiFactorAuthPresent" = "true" }
-        NumericLessThan = { "aws:MultiFactorAuthAge" = "900" }
-      }
-    }]
+    Statement = [merge(
+      {
+        Sid       = var.approver_require_mfa ? "HumanApproverWithFreshMfa" : "ApproverWithoutMfa"
+        Effect    = "Allow"
+        Principal = { AWS = var.approver_principal_arns }
+        Action    = "sts:AssumeRole"
+      },
+      var.approver_require_mfa ? {
+        Condition = {
+          Bool            = { "aws:MultiFactorAuthPresent" = "true" }
+          NumericLessThan = { "aws:MultiFactorAuthAge" = "900" }
+        }
+      } : {}
+    )]
   }
 
   # --- the roles --------------------------------------------------------------------------------
@@ -194,7 +201,7 @@ locals {
     # this role, with MFA, is the control.
     "rl-approver" = {
       path        = "/"
-      description = "Human approver (tools/approve.py): send a task result, read proposals, evidence and executions. MFA required."
+      description = "Human approver (tools/approve.py): send a task result, read proposals, evidence and executions.${var.approver_require_mfa ? " MFA required." : ""}"
       trust       = local.trust_approvers
     }
     "rl-tool-live" = {
