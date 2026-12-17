@@ -47,7 +47,7 @@ REFERENCE = re.compile(r"\{\{\s*([^{}\s]+)\s*\}\}")
 # terraform: resource "aws_ssm_document" "<label>" {
 TF_DOCUMENT = re.compile(r'resource\s+"aws_ssm_document"\s+"([A-Za-z0-9_-]+)"\s*\{')
 TF_NAME = re.compile(r'^\s*name\s*=\s*"([^"]+)"', re.MULTILINE)
-TF_CONTENT_FILE = re.compile(r'^\s*content\s*=\s*file\("\$\{path\.module\}/ssm/([A-Za-z0-9_.-]+)\.yaml"\)\s*$', re.MULTILINE)
+TF_CONTENT_FILE = re.compile(r'^\s*content\s*=\s*file\("\$\{path\.module\}/(?:ssm|documents)/([A-Za-z0-9_.-]+)\.yaml"\)\s*$', re.MULTILINE)
 TF_CONTENT_ANY = re.compile(r"^\s*content\s*=", re.MULTILINE)
 
 
@@ -136,7 +136,7 @@ def _strings(node: object) -> Iterator[str]:
 
 
 def tf_documents(text: str) -> list[tuple[str, str | None, str | None, bool]]:
-    """Every aws_ssm_document in a .tf text: (label, name, file stem of ssm/<stem>.yaml, inline content)."""
+    """Every aws_ssm_document in a .tf text: (label, name, file stem of ssm/<stem>.yaml or documents/<stem>.yaml, inline content)."""
     found = []
     for match in TF_DOCUMENT.finditer(text):
         block = _block(text, match.end() - 1)
@@ -182,9 +182,10 @@ def scripts(document: dict) -> list[str]:
 
 
 def repository_documents(root: Path = REPO) -> dict[str, Path]:
-    """Every SSM document file of this repository: <root module>/ssm/<name>.yaml, by name."""
+    """Every SSM document file of this repository, by name: <root module>/ssm/<name>.yaml (Brief 8) and
+    <root module>/documents/<name>.yaml (infra/, Brief 6's stand-in rl-evidence)."""
     found: dict[str, Path] = {}
-    for path in sorted(root.glob("*/ssm/*.yaml")):
+    for path in sorted([*root.glob("*/ssm/*.yaml"), *root.glob("*/documents/*.yaml")]):
         found[path.stem] = path
     return found
 

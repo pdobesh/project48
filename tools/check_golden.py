@@ -2,8 +2,9 @@
 
 Two read-only calls on the files in bootstrap/tests/golden/ (rendered for account 111122223333, so no
 real resource is involved):
-  1. IAM Access Analyzer ValidatePolicy on every trust and inline policy: grammar, unknown actions,
-     redundant statements. Policy validation is part of the Free plan.
+  1. IAM Access Analyzer ValidatePolicy on every trust and inline policy, and on the resource
+     policies in golden/resource-policies/ (Phase B1): grammar, unknown actions, redundant
+     statements. Policy validation is part of the Free plan.
   2. iam:SimulateCustomPolicy on the allow/deny pairs in CASES below: what each role must and must not
      be able to do.
 
@@ -43,7 +44,21 @@ def ctx(**kv: str) -> list[dict]:
 TAGGED = ctx(**{"aws:RequestTag/Project": "aws-reliability-lab", "aws:RequestedRegion": R})
 OWN = ctx(**{"s3:ResourceAccount": A})  # the bucket belongs to this account
 FOREIGN = ctx(**{"s3:ResourceAccount": "444455556666"})  # a bucket of the same name in another account
-REGION = ctx(**{"aws:RequestedRegion": R})
+IN_REGION = ctx(**{"aws:RequestedRegion": R})
+LAB_INSTANCE = ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"})
+OTHER_INSTANCE = ctx(**{"ssm:resourceTag/Project": "something-else"})
+
+
+def tag_request(project: str, *keys: str) -> list[dict]:
+    """A TagResource request: the Project tag's value and every tag key it sets."""
+    return ctx(**{"aws:RequestTag/Project": project}) + [
+        {"ContextKeyName": "aws:TagKeys", "ContextKeyValues": list(keys), "ContextKeyType": "stringList"}
+    ]
+
+
+LAB_TAGS = tag_request("aws-reliability-lab", "Project", "Repo", "ManagedBy")
+# The create-time placeholder: a literal asterisk where the new engine's ID will be (Phase B3).
+ENGINE_PLACEHOLDER = f"arn:aws:bedrock-agentcore:{R}:{A}:policy-engine/*"
 
 # (role, action, resource, context, expected decision)
 CASES = [
@@ -94,7 +109,7 @@ CASES = [
     ("rl-approval-flow", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"}), "allowed"),
     ("rl-approval-flow", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "other"}), "implicitDeny"),
     ("rl-approval-flow", "ssm:SendCommand", INSTANCE, [], "implicitDeny"),
-    ("rl-approval-flow", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-approval-flow", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-approval-flow", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-approval-record", [], "allowed"),
     ("rl-approval-flow", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-tool-cases", [], "implicitDeny"),
     ("rl-approval-fn", "s3:PutObject", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "allowed"),
@@ -106,7 +121,7 @@ CASES = [
     ("rl-approval-fn", "dynamodb:DeleteItem", TABLE, [], "implicitDeny"),
     ("rl-approval-fn", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
     ("rl-approval-fn", "ssm:PutParameter", KILL_SWITCH, [], "implicitDeny"),
-    ("rl-approval-fn", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-approval-fn", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-approval-fn", "sns:Publish", TOPIC, [], "allowed"),
     ("rl-approval-fn", "sns:Publish", f"arn:aws:sns:{R}:{A}:other-topic", [], "implicitDeny"),
     ("rl-approval-fn", "sns:Subscribe", TOPIC, [], "implicitDeny"),
@@ -115,11 +130,11 @@ CASES = [
     ("rl-plan", "sns:GetTopicAttributes", TOPIC, [], "allowed"),
     ("rl-proposal-fn", "states:StartExecution", APPROVAL, [], "allowed"),
     ("rl-proposal-fn", "states:StartExecution", f"arn:aws:states:{R}:{A}:stateMachine:other", [], "implicitDeny"),
-    ("rl-proposal-fn", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-proposal-fn", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-proposal-fn", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
     ("rl-proposal-fn", "ssm:PutParameter", KILL_SWITCH, [], "implicitDeny"),
-    ("rl-approver", "states:SendTaskSuccess", "*", REGION, "allowed"),
-    ("rl-approver", "states:SendTaskFailure", "*", REGION, "allowed"),
+    ("rl-approver", "states:SendTaskSuccess", "*", IN_REGION, "allowed"),
+    ("rl-approver", "states:SendTaskFailure", "*", IN_REGION, "allowed"),
     ("rl-approver", "states:SendTaskSuccess", "*", ctx(**{"aws:RequestedRegion": "us-east-1"}), "implicitDeny"),
     ("rl-approver", "states:StartExecution", APPROVAL, [], "implicitDeny"),
     ("rl-approver", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
@@ -127,7 +142,7 @@ CASES = [
     ("rl-approver", "dynamodb:GetItem", TABLE, [], "allowed"),
     ("rl-approver", "s3:GetObject", f"{AUDIT}/audit/2026-12-20/live-x/001-decision.json", OWN, "implicitDeny"),
     ("rl-approver", "ssm:PutParameter", KILL_SWITCH, [], "implicitDeny"),
-    ("rl-triage", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-triage", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-triage", "states:StartExecution", APPROVAL, [], "implicitDeny"),
     ("rl-triage", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
     ("rl-triage", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-proposal-dev", [], "implicitDeny"),
@@ -137,13 +152,51 @@ CASES = [
     ("rl-plan", "s3:ListBucketVersions", AUDIT, ctx(**{"s3:ResourceAccount": A, "s3:prefix": "other/"}), "implicitDeny"),
     ("rl-plan", "s3:PutObject", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "implicitDeny"),
     ("rl-plan", "s3:BypassGovernanceRetention", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "implicitDeny"),
-    ("rl-plan", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-plan", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-plan", "states:StartExecution", APPROVAL, [], "implicitDeny"),
+    ("rl-agent", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
+    ("rl-agent", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
+    ("rl-agent", "states:StartExecution", APPROVAL, [], "implicitDeny"),
+    ("rl-tool-live", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
+    ("rl-tool-live", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"}), "allowed"),
+    ("rl-tool-live", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-apply", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
-    ("rl-apply", "states:SendTaskSuccess", "*", REGION, "implicitDeny"),
+    ("rl-apply", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-apply", "states:StartExecution", APPROVAL, [], "implicitDeny"),
     ("rl-apply", "s3:PutObject", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "implicitDeny"),
     ("rl-apply", "s3:BypassGovernanceRetention", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "allowed"),
+    # Session B (B1)
+    ("rl-tool-live", "ssm:GetParameter", f"arn:aws:ssm:{R}:{A}:parameter/rl/agent/enabled", [], "allowed"),
+    ("rl-tool-live", "ssm:PutParameter", f"arn:aws:ssm:{R}:{A}:parameter/rl/agent/enabled", [], "implicitDeny"),
+    ("rl-tool-live", "ssm:SendCommand", f"arn:aws:ssm:{R}:{A}:document/rl-evidence", [], "allowed"),
+    ("rl-tool-live", "ssm:SendCommand", f"arn:aws:ssm:{R}::document/AWS-RunShellScript", [], "implicitDeny"),
+    ("rl-tool-live", "ssm:SendCommand", INSTANCE, LAB_INSTANCE, "allowed"),
+    ("rl-tool-live", "ssm:SendCommand", INSTANCE, OTHER_INSTANCE, "implicitDeny"),
+    ("rl-tool-live", "ssm:SendCommand", INSTANCE, [], "implicitDeny"),
+    ("rl-tool-live", "ssm:GetCommandInvocation", "*", IN_REGION, "allowed"),
+    ("rl-tool-live", "ssm:GetCommandInvocation", "*", ctx(**{"aws:RequestedRegion": "us-east-1"}), "implicitDeny"),
+    ("rl-tool-live", "s3:PutObject", f"{EVIDENCE}/live/0123abcd.txt", OWN, "allowed"),
+    ("rl-tool-live", "s3:PutObject", f"{EVIDENCE}/live/0123abcd.txt", FOREIGN, "implicitDeny"),
+    ("rl-tool-live", "s3:PutObject", f"{EVIDENCE}/cases/c001/node_disk.txt", OWN, "implicitDeny"),
+    ("rl-tool-live", "s3:GetObject", f"{EVIDENCE}/cases/c001/node_disk.txt", OWN, "implicitDeny"),
+    ("rl-gateway-live", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-tool-live", [], "allowed"),
+    ("rl-gateway-live", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-tool-cases", [], "implicitDeny"),
+    ("rl-gateway-live", "bedrock-agentcore:AuthorizeAction", f"{GW}/rl-tools-live-a1b2c3", [], "allowed"),
+    ("rl-gateway-live", "bedrock-agentcore:AuthorizeAction", f"{GW}/rl-tools-cases-a1b2c3", [], "implicitDeny"),
+    ("rl-agent", "bedrock-agentcore:InvokeGateway", f"{GW}/rl-tools-cases-a1b2c3d4e5", [], "allowed"),
+    ("rl-agent", "bedrock-agentcore:InvokeGateway", f"{GW}/rl-tools-live-a1b2c3d4e5", [], "allowed"),
+    ("rl-agent", "bedrock-agentcore:InvokeGateway", f"{GW}/someone-elses-gw-a1b2c3", [], "implicitDeny"),
+    ("rl-agent", "bedrock:InvokeModel", f"arn:aws:bedrock:{R}::foundation-model/amazon.nova-pro-v1:0", [], "implicitDeny"),
+    ("rl-agent", "cloudwatch:PutMetricData", "*", ctx(**{"aws:RequestedRegion": R, "cloudwatch:namespace": "bedrock-agentcore"}), "allowed"),
+    ("rl-agent", "cloudwatch:PutMetricData", "*", ctx(**{"aws:RequestedRegion": R, "cloudwatch:namespace": "AWS/Lambda"}), "implicitDeny"),
+    ("rl-agent", "ssm:SendCommand", f"arn:aws:ssm:{R}:{A}:document/rl-evidence", [], "implicitDeny"),
+    ("rl-agent", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-tool-live", [], "implicitDeny"),
+    # Session B (B3): tagging a new policy engine at creation
+    ("rl-apply", "bedrock-agentcore:TagResource", ENGINE_PLACEHOLDER, LAB_TAGS, "allowed"),
+    ("rl-apply", "bedrock-agentcore:TagResource", ENGINE_PLACEHOLDER, tag_request("aws-reliability-lab", "Project", "Owner"), "implicitDeny"),
+    ("rl-apply", "bedrock-agentcore:TagResource", ENGINE_PLACEHOLDER, tag_request("other", "Project"), "implicitDeny"),
+    ("rl-apply", "bedrock-agentcore:TagResource", f"arn:aws:bedrock-agentcore:{R}:{A}:policy-engine/other_engine-a1b2c3d4e5", LAB_TAGS, "implicitDeny"),
+    ("rl-plan", "bedrock-agentcore:TagResource", ENGINE_PLACEHOLDER, LAB_TAGS, "implicitDeny"),
 ]
 
 
@@ -166,6 +219,18 @@ def validate(analyzer, documents: dict[str, dict]) -> int:
             for finding in findings:
                 print(f"          {finding['findingType']} {finding['issueCode']}: {finding['findingDetails'][:200]}")
                 problems += finding["findingType"] in ("ERROR", "SECURITY_WARNING", "WARNING")
+    return problems
+
+
+def validate_resource_policies(analyzer, policies: dict[str, dict]) -> int:
+    problems = 0
+    for name, document in sorted(policies.items()):
+        kwargs = {"policyDocument": json.dumps(document["policy"]), "policyType": "RESOURCE_POLICY"}
+        findings = [f for page in analyzer.get_paginator("validate_policy").paginate(**kwargs) for f in page["findings"]]
+        print(f"validate  {name:26} {document['service']:5} findings={len(findings)}")
+        for finding in findings:
+            print(f"          {finding['findingType']} {finding['issueCode']}: {finding['findingDetails'][:200]}")
+            problems += finding["findingType"] in ("ERROR", "SECURITY_WARNING", "WARNING")
     return problems
 
 
@@ -192,7 +257,9 @@ def main() -> int:
 
     session = boto3.Session(profile_name=args.profile, region_name=R)
     documents = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(GOLDEN.glob("*.json"))}
-    problems = validate(session.client("accessanalyzer"), documents)
+    policies = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((GOLDEN / "resource-policies").glob("*.json"))}
+    analyzer = session.client("accessanalyzer")
+    problems = validate(analyzer, documents) + validate_resource_policies(analyzer, policies)
     failures = simulate(session.client("iam"), documents)
     return 1 if problems or failures else 0
 

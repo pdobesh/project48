@@ -71,9 +71,10 @@ run "statements_follow_the_wildcard_rules" {
   }
 
   # The only actions that may run on "*": the two AgentCore creates have no resource type in the
-  # service authorization reference (they are tied to a tag instead), and three list calls.
-  # Brief 8 adds four more without a resource type: ec2:DescribeInstances, ssm:GetCommandInvocation,
-  # and the two task results of rl-approver.
+  # service authorization reference (they are tied to a tag instead), three list calls, the two SSM
+  # reads of a command's results, X-Ray segment writes, and CloudWatch metrics (which are tied to a
+  # namespace instead). None of these has a resource type to narrow (ADR 0003). Brief 8 adds
+  # ec2:DescribeInstances and the two task results of rl-approver.
   assert {
     condition = alltrue(flatten([
       for role, doc in output.role_documents : [
@@ -89,12 +90,15 @@ run "statements_follow_the_wildcard_rules" {
               "ssm:GetCommandInvocation",
               "states:SendTaskSuccess",
               "states:SendTaskFailure",
+              "ssm:ListCommandInvocations",
+              "xray:PutTraceSegments",
+              "cloudwatch:PutMetricData",
             ], a)
           ] if contains(flatten([s.Resource]), "*")
         ]
       ]
     ]))
-    error_message = "\"Resource\": \"*\" is allowed only for the nine listed actions."
+    error_message = "\"Resource\": \"*\" is allowed only for the twelve listed actions."
   }
 
   assert {
@@ -326,6 +330,88 @@ run "dangerous_actions_stay_where_they_belong" {
     error_message = "s3:BypassGovernanceRetention belongs to rl-apply only (removing the lab)."
   }
 
+  # And only the evidence document, only on instances tagged as the lab's. SendCommand authorizes the
+  # document and each target instance; a tag condition on the document statement would never match.
+  assert {
+    condition = alltrue(flatten([
+      for name, policy in output.role_documents["rl-tool-live"].inline_policies : [
+        for s in policy.Statement :
+        toset(flatten([s.Action])) == toset(["ssm:SendCommand"]) && (
+          (jsonencode(flatten([s.Resource])) == jsonencode(["arn:aws:ssm:eu-north-1:111122223333:document/rl-evidence"]) && try(s.Condition, null) == null)
+          || (jsonencode(flatten([s.Resource])) == jsonencode(["arn:aws:ec2:eu-north-1:111122223333:instance/*"])
+          && jsonencode(s.Condition) == jsonencode({ StringEquals = { "ssm:resourceTag/Project" = "aws-reliability-lab" } }))
+        ) if contains(flatten([s.Action]), "ssm:SendCommand")
+      ]
+    ]))
+    error_message = "rl-tool-live may send the document rl-evidence and nothing else, to instances tagged Project = aws-reliability-lab only."
+  }
+
+  # Writes under live/ in the evidence bucket come from the live tool only; it may write nowhere else.
+  assert {
+    condition = alltrue(flatten([
+      for role, doc in output.role_documents : [
+        for name, policy in doc.inline_policies : [
+          for s in policy.Statement : [
+            for r in flatten([s.Resource]) :
+            role == "rl-tool-live" ? r == "arn:aws:s3:::rl-evidence-111122223333-eu-north-1/live/*" : !strcontains(r, "/live/")
+          ] if contains(flatten([s.Action]), "s3:PutObject")
+        ]
+      ]
+    ]))
+    error_message = "s3:PutObject under live/ belongs to rl-tool-live, and rl-tool-live writes only there."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for role, doc in output.role_documents : [
+        for name, policy in doc.inline_policies : [
+          for s in policy.Statement :
+          try(s.Condition.StringEquals["cloudwatch:namespace"], "") == "bedrock-agentcore"
+          if contains(flatten([s.Action]), "cloudwatch:PutMetricData")
+        ]
+      ]
+    ]))
+    error_message = "cloudwatch:PutMetricData only into the namespace bedrock-agentcore."
+  }
+
+  # The live gateway: rl-agent calls it, rl-apply manages it (policy creation calls the gateway).
+  assert {
+    condition = alltrue(flatten([
+      for role, doc in output.role_documents : [
+        for name, policy in doc.inline_policies : [
+          for s in policy.Statement : contains(["rl-agent", "rl-apply"], role)
+          if contains(flatten([s.Action]), "bedrock-agentcore:InvokeGateway") && anytrue([
+            for r in flatten([s.Resource]) : endswith(r, ":gateway/rl-tools-live-*") || endswith(r, ":gateway/rl-tools-*")
+          ])
+        ]
+      ]
+    ]))
+    error_message = "Only rl-agent and rl-apply may invoke the live gateway."
+  }
+
+  assert {
+    condition = toset(flatten([
+      for name, policy in output.role_documents["rl-agent"].inline_policies : [
+        for s in policy.Statement : flatten([s.Action])
+      ]
+    ])) == toset(["bedrock:InvokeModel", "bedrock-agentcore:InvokeGateway", "logs:CreateLogStream", "logs:PutLogEvents", "xray:PutTraceSegments", "cloudwatch:PutMetricData"])
+    error_message = "rl-agent has two business permissions (one model, both gateways) and its own telemetry, nothing else."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for name, policy in output.role_documents["rl-agent"].inline_policies : [
+        for s in policy.Statement :
+        toset(flatten([s.Resource])) == toset([
+          "arn:aws:bedrock-agentcore:eu-north-1:111122223333:gateway/rl-tools-cases-*",
+          "arn:aws:bedrock-agentcore:eu-north-1:111122223333:gateway/rl-tools-live-*",
+        ]) if contains(flatten([s.Action]), "bedrock-agentcore:InvokeGateway")
+      ]
+    ]))
+    error_message = "rl-agent invokes exactly the two lab gateways."
+  }
+
+  # Only gateway roles may invoke a tool function directly.
   assert {
     condition = alltrue(flatten([
       for role, doc in output.role_documents : [
@@ -408,6 +494,34 @@ run "trust_and_shape_of_every_role" {
     ])
     error_message = "A gateway role may be assumed only by AgentCore for its own gateway in this account."
   }
+
+  assert {
+    condition     = toset([for role, doc in output.role_documents : role if startswith(role, "rl-gateway-")]) == toset(["rl-gateway-cases", "rl-gateway-live"])
+    error_message = "There are exactly two gateway roles, one per gateway."
+  }
+
+  assert {
+    condition = alltrue([
+      for role, doc in output.role_documents :
+      jsonencode(doc.trust_policy.Statement[0].Principal) == jsonencode({ Service = "lambda.amazonaws.com" })
+      if startswith(role, "rl-tool-")
+    ])
+    error_message = "A tool function role is assumed by Lambda only."
+  }
+
+  assert {
+    condition = jsonencode(output.role_documents["rl-agent"].trust_policy.Statement[0]) == jsonencode({
+      Action = "sts:AssumeRole"
+      Condition = {
+        ArnLike      = { "aws:SourceArn" = "arn:aws:bedrock-agentcore:eu-north-1:111122223333:runtime/rl_agent-*" }
+        StringEquals = { "aws:SourceAccount" = "111122223333" }
+      }
+      Effect    = "Allow"
+      Principal = { Service = "bedrock-agentcore.amazonaws.com" }
+      Sid       = "AgentCoreRuntime"
+    })
+    error_message = "rl-agent may be assumed only by AgentCore Runtime for the lab's runtime in this account."
+  }
 }
 
 run "brief_8_trust_policies" {
@@ -479,6 +593,14 @@ run "rejects_empty_admin_list" {
     apply_principal_arns = []
   }
   expect_failures = [var.apply_principal_arns]
+}
+
+run "rejects_a_runtime_name_with_a_hyphen" {
+  command = plan
+  variables {
+    agent_runtime_name = "rl-agent"
+  }
+  expect_failures = [var.agent_runtime_name]
 }
 
 run "rejects_inference_profile_id" {
