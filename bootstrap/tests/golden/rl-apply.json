@@ -89,6 +89,17 @@
           "Sid": "ApprovalStateMachine"
         },
         {
+          "Action": "states:ValidateStateMachineDefinition",
+          "Condition": {
+            "StringEquals": {
+              "aws:RequestedRegion": "eu-north-1"
+            }
+          },
+          "Effect": "Allow",
+          "Resource": "*",
+          "Sid": "ValidateStateMachineDefinition"
+        },
+        {
           "Action": [
             "dynamodb:CreateTable",
             "dynamodb:DescribeTable",

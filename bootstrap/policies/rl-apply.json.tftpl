@@ -85,6 +85,17 @@
       "Resource": "arn:${partition}:states:${region}:${account_id}:stateMachine:${state_machine}"
     },
     {
+      "Sid": "ValidateStateMachineDefinition",
+      "Effect": "Allow",
+      "Action": "states:ValidateStateMachineDefinition",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "${region}"
+        }
+      }
+    },
+    {
       "Sid": "ProposalTable",
       "Effect": "Allow",
       "Action": [

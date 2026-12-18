@@ -162,7 +162,7 @@ when the owner moves the state, and then this tree takes it (done, see the next 
 was decided while merging: `CLAUDE.md` and the reviewer rules keep this brief's rules and add the agent
 rules and the Brief 7 role checks; CI here keeps no AWS access (the two CI roles trust the repository
 `project47`, and no job of theirs is brought over); the wildcard-resource list of the roles test has
-nineteen actions; the "only gateway roles invoke a function" assertion is back, with
+twenty actions (the twentieth, `states:ValidateStateMachineDefinition` for the apply role, was found by the first apply of `infra-approval/`); the "only gateway roles invoke a function" assertion is back, with
 `rl-approval-flow` as the one other holder (the Brief 8 audit-bucket assertion had replaced it).
 
 **State move taken over (2026-12-17).** The owner moved the states of `bootstrap/` and `infra/` to
