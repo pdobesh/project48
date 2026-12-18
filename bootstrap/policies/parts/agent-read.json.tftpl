@@ -41,6 +41,7 @@
       "Effect": "Allow",
       "Action": [
         "s3:GetObject",
+        "s3:GetObjectTagging",
         "s3:GetObjectVersion"
       ],
       "Resource": "arn:${partition}:s3:::${artifacts_bucket}/agent/*",
@@ -54,7 +55,10 @@
       "Sid": "AgentGatewayUrlRead",
       "Effect": "Allow",
       "Action": "ssm:GetParameter",
-      "Resource": "arn:${partition}:ssm:${region}:${account_id}:parameter/rl/agent/gateway-url"
+      "Resource": [
+        "arn:${partition}:ssm:${region}:${account_id}:parameter/rl/agent/gateway-url",
+        "arn:${partition}:ssm:${region}:${account_id}:parameter/rl/agent/cases-gateway-url"
+      ]
     },
     {
       "Sid": "AgentRuntimeLogGroupRead",
