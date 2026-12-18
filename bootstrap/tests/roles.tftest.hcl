@@ -102,7 +102,9 @@ run "statements_follow_the_wildcard_rules" {
   # instance lookup, the two SSM reads of a command's results, four X-Ray writes and sampling reads,
   # and CloudWatch metrics (which are tied to a namespace instead). None of these has a resource type
   # to narrow (ADR 0003; Brief 7 adds the runtime create, the three runtime lists and three X-Ray
-  # actions). Brief 8 adds ec2:DescribeInstances and the two task results of rl-approver.
+  # actions). Brief 8 adds ec2:DescribeInstances and the two task results of rl-approver, and
+  # states:ValidateStateMachineDefinition for rl-apply (the AWS provider calls it before it creates a
+  # state machine; the action has no resource type, so the denied request names stateMachine:*).
   assert {
     condition = alltrue(flatten([
       for role, doc in output.role_documents : [
@@ -128,12 +130,13 @@ run "statements_follow_the_wildcard_rules" {
               "xray:GetSamplingRules",
               "xray:GetSamplingTargets",
               "cloudwatch:PutMetricData",
+              "states:ValidateStateMachineDefinition",
             ], a)
           ] if contains(flatten([s.Resource]), "*")
         ]
       ]
     ]))
-    error_message = "\"Resource\": \"*\" is allowed only for the nineteen listed actions."
+    error_message = "\"Resource\": \"*\" is allowed only for the twenty listed actions."
   }
 
   assert {
