@@ -101,7 +101,8 @@ This repository is **public**. Every commit on every branch is published and sta
   checks and for `terraform plan -lock=false`. The owner's identity for every write is `tf-admin`.
 - Owner-only, never Claude: `terraform apply`, `tools/apply.py`, `tools/probe_ai.py`, the profiles
   `tf-admin`, `rl-apply`, `rl-operator` and `rl-approver`, `tools/approve.py approve|reject`,
-  `tools/open_pr.py`, `tools/triage.py` and `tools/agent_switch.py` against the live endpoint, any
+  `tools/open_pr.py`, `tools/triage.py` and `tools/agent_switch.py` against the live endpoint,
+  `python -m agent.propose` (it starts an `rl-approval` execution through `rl-proposal-dev`), any
   `send-command`, `start-execution`, `send-task-*`, the kill switch, changes to `~/.aws/config`, the
   AWS console. On GitHub: approving a deployment in the environment `prod`, secrets, variables,
   environments, rulesets and repository settings.
