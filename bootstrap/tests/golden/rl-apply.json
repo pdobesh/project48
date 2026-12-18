@@ -80,6 +80,7 @@
             "states:DescribeStateMachine",
             "states:UpdateStateMachine",
             "states:DeleteStateMachine",
+            "states:ListStateMachineVersions",
             "states:TagResource",
             "states:UntagResource",
             "states:ListTagsForResource"
