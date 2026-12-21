@@ -66,6 +66,24 @@ def test_a_good_proposal_starts_one_execution(env, evidence_id):
     assert json.loads(started[result["proposal_id"]][0]) == {"origin": "dev", "proposal": make_proposal([evidence_id])}
 
 
+def test_a_proposal_without_its_null_fields_starts_the_same_execution_with_them_as_null(env, evidence_id):
+    full = make_proposal([evidence_id])
+    sent = {k: v for k, v in full.items() if v is not None}
+    assert set(full) - set(sent) == {"revert_commit"}
+    result = handler.lambda_handler(sent, context())
+    assert result["status"] == "submitted"
+    assert json.loads(env["stepfunctions"].started[result["proposal_id"]][0]) == {"origin": "dev", "proposal": full}
+
+
+@pytest.mark.parametrize("field", ["schema_version", "root_cause", "confidence", "evidence_ids", "action_class", "summary"])
+def test_a_missing_field_that_may_not_be_null_is_still_refused(env, evidence_id, field):
+    sent = make_proposal([evidence_id])
+    del sent[field]
+    result = handler.lambda_handler(sent, context())
+    assert result["status"] == "refused" and result["reason"] == "schema" and f"{field}: required" in result["details"]
+    assert env["stepfunctions"].started == {}
+
+
 def test_the_same_proposal_twice_is_a_duplicate(env, evidence_id):
     first = handler.lambda_handler(make_proposal([evidence_id]), context())
     name = first["proposal_id"]
@@ -145,7 +163,8 @@ def test_the_tool_schema_lists_exactly_the_schema_2_fields():
     tool = json.loads(TOOL_JSON.read_text(encoding="utf-8"))["tools"][0]
     assert tool["name"] == handler.TOOL
     spec = tool["inputSchema"]
-    assert spec["type"] == "object" and list(spec["properties"]) == list(schema.FIELDS) and spec["required"] == list(schema.FIELDS)
+    assert spec["type"] == "object" and list(spec["properties"]) == list(schema.FIELDS)
+    assert spec["required"] == [f for f in schema.FIELDS if f not in schema.NULLABLE_FIELDS]
     allowed_keys = {"type", "description", "items"}
     assert all(set(p) <= allowed_keys for p in spec["properties"].values())
     assert "origin" not in spec["properties"]

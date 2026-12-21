@@ -38,6 +38,19 @@ _EVIDENCE_ID = re.compile(schema.EVIDENCE_ID_PATTERN)
 _COMMIT = re.compile(schema.COMMIT_PATTERN)
 
 
+def with_nulls(p: object) -> object:
+    """p with every absent nullable field of schema 2 (schema.NULLABLE_FIELDS) set to null.
+
+    The tool submit_proposal cannot carry a null (an AgentCore tool schema has no "string or null"),
+    so a caller leaves such a field out. The tool's function calls this before schema_problems(), so
+    the rest of the workflow sees a complete schema 2 proposal. A field that is present, and every
+    other field, stays as it is; a missing field that may not be null is still "required".
+    """
+    if not isinstance(p, dict):
+        return p
+    return {**{f: None for f in schema.NULLABLE_FIELDS if f not in p}, **p}
+
+
 def schema_problems(p: object) -> list[str]:
     """Schema 2 without jsonschema. Empty means valid."""
     if not isinstance(p, dict):

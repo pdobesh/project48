@@ -10,6 +10,8 @@ name, an origin field included (rl_common.proposal.schema_problems, tested): the
 where a proposal counts (P1). The origin comes from ORIGIN, which Terraform sets. In this order the
 function:
 
+  0. puts back as null the nullable fields the caller left out (the tool schema cannot carry a null:
+     rl_common.schema.NULLABLE_FIELDS, rl_common.proposal.with_nulls),
   1. checks schema 2 (rl_common.proposal, standard library only) and the change request rules (P3),
   2. reads the kill switch, without a cache; only "true" is enabled (P5),
   3. finds every evidence ID and checks it against its text (P4),
@@ -71,6 +73,7 @@ def lambda_handler(event: object, context: object) -> dict:
 
 
 def submit(p: object, context: object, origin: str) -> dict:
+    p = rules.with_nulls(p)
     found = rules.schema_problems(p)
     if found:
         return refused("schema", found)

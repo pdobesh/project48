@@ -336,11 +336,11 @@ run "gateways_get_the_proposal_target_and_one_permit_each" {
     condition = alltrue([
       for t in values(output.proposal_documents.targets) :
       t.name == "proposal" && t.tool_name == "submit_proposal" && length(t.properties) == 9 &&
-      alltrue([for p in values(t.properties) : p.required]) &&
+      toset([for k, p in t.properties : k if !p.required]) == toset(["alert", "revert_commit", "runbook_step"]) &&
       t.properties.evidence_ids.type == "array" && t.properties.evidence_ids.items == ["string"] &&
       !contains(keys(t.properties), "origin")
     ])
-    error_message = "Each target offers submit_proposal with the nine schema 2 fields, all required, and no origin field."
+    error_message = "Each target offers submit_proposal with the nine schema 2 fields, required except the three that may be null (the gateway refuses a null; the function puts them back), and no origin field."
   }
 
   assert {

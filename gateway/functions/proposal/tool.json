@@ -1,5 +1,5 @@
 {
-  "$comment": "The tool of the targets proposal on both gateways (PLAN.md, Phase 4, decision P1). Terraform builds the target's inline_payload from it. AgentCore tool schemas carry type, description, properties, items and required only, so null and enum rules live in the function (rl_common.proposal), which checks schema 2 in full and refuses any field not listed here, origin included. gateway/tests/test_proposal_handler.py keeps this file in step with rl_common/schema.py.",
+  "$comment": "The tool of the targets proposal on both gateways (PLAN.md, Phase 4, decision P1). Terraform builds the target's inline_payload from it. AgentCore tool schemas carry type, description, properties, items and required only, and the gateway refuses a null for a string field, so the nullable fields of schema 2 (alert, runbook_step, revert_commit; rl_common.schema.NULLABLE_FIELDS) are optional here: a caller leaves them out when they are null, and the function puts them back as null. Null and enum rules live in the function (rl_common.proposal), which checks schema 2 in full and refuses any field not listed here, origin included. gateway/tests/test_proposal_handler.py keeps this file in step with rl_common/schema.py.",
   "tools": [
     {
       "name": "submit_proposal",
@@ -13,7 +13,7 @@
           },
           "alert": {
             "type": "string",
-            "description": "The alert that started the triage. Null when it does not apply."
+            "description": "The alert that started the triage. Leave the field out when it does not apply (null)."
           },
           "root_cause": {
             "type": "string",
@@ -36,11 +36,11 @@
           },
           "runbook_step": {
             "type": "string",
-            "description": "One of release_deleted_open_files, rerun_backup_job, or null. Null unless action_class is runbook_step."
+            "description": "One of release_deleted_open_files, rerun_backup_job. Only when action_class is runbook_step; leave the field out otherwise (null)."
           },
           "revert_commit": {
             "type": "string",
-            "description": "The full SHA of the commit to revert. Null unless action_class is propose_pr. Null when it does not apply."
+            "description": "The full SHA of the commit to revert. Only when action_class is propose_pr; leave the field out otherwise (null)."
           },
           "summary": {
             "type": "string",
@@ -49,13 +49,10 @@
         },
         "required": [
           "schema_version",
-          "alert",
           "root_cause",
           "confidence",
           "evidence_ids",
           "action_class",
-          "runbook_step",
-          "revert_commit",
           "summary"
         ]
       }
