@@ -83,9 +83,10 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
   2. Package: `$PY tools/package_lambda.py approval` and `$PY tools/package_lambda.py proposal`
      (Linux zips are the reproducible ones; the script prints the hash). `rl_common/case_index.json`
      is built by the same script from `cases/`.
-  3. Apply `infra-approval/` as `rl-apply`. `tools/apply.py` has no `infra-approval` module in this
-     tree (it knows `bootstrap` and `infra` only), so until one is added, by the same merged-main and
-     no-destroy rules, apply by hand from a clean checkout of `origin/main`:
+  3. Apply `infra-approval/` as `rl-apply`: `$PY tools/apply.py infra-approval` (merged main only,
+     refuses a destroy or replace, builds both zips with the Python that runs it, asks you to type
+     `apply`). By hand, by the same merged-main and no-destroy rules, from a clean checkout of
+     `origin/main`:
 
      ```bash
      cd infra-approval
@@ -408,7 +409,7 @@ rm -f tfplan
 cd ..
 ```
 
-(`tools/apply.py infra-approval`, if that module exists by then, does the same with the checks.) Check:
+(`tools/apply.py infra-approval` does the same with the checks.) Check:
 the one-liner of "Before run 1" prints `120`. A new execution takes the new definition; one that
 runs already keeps its old one, so apply with nothing waiting.
 
