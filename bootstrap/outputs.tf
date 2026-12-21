@@ -10,6 +10,8 @@ output "aws_config_snippet" {
       "rl-plan"   = var.reader_source_profile
       "rl-triage" = var.reader_source_profile
       "rl-apply"  = var.apply_source_profile
+      # Brief 7: the owner calls the agent with this profile.
+      "rl-operator" = var.apply_source_profile
       # Brief 8: botocore asks for the MFA code when tools/approve.py assumes the role.
       "rl-approver" = var.approver_source_profile
     } :
@@ -76,13 +78,13 @@ output "observability_documents" {
   }
 }
 
-# Policy parts that no role of this module carries yet, as policy documents: rl-operator-agent waits
-# for the takeover of rl-operator (PLAN.md decision D8). tests/roles.tftest.hcl compares each with
-# tests/golden/parts/<name>.json.
+# Policy parts that no role of this module carries yet, as policy documents. None since rl-operator
+# carries rl-operator-agent; a part written ahead of its role goes in the list. tests/roles.tftest.hcl
+# compares each with tests/golden/parts/<name>.json.
 output "unattached_policy_parts" {
   description = "Policy documents of the parts that belong to no role here yet."
   value = {
-    for part in ["rl-operator-agent"] : part => { Version = "2012-10-17", Statement = local.parts[part] }
+    for part in [] : part => { Version = "2012-10-17", Statement = local.parts[part] }
   }
 }
 
