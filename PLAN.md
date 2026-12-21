@@ -64,6 +64,7 @@ The run book was written from the code and has not been run.
 
 Open points found while preparing it (each from reading the code; check before relying on it):
 1. `tools/apply.py` has no module for `infra-approval/`; the run book gives manual `terraform.exe` steps.
+   *Done (2026-12-21): module `infra-approval` (the apply role, packages `approval` and `proposal`).*
 2. A rejection or a timeout writes only `000-received` and `001-outcome`; `RecordDecision` is skipped.
    So `audit_pack.py` never attaches a CloudTrail event for a rejection (`CALLS["rejected"]` is dead),
    and the approver and reason of a rejection are only in `outcome.data.outcome.cause`, where the
