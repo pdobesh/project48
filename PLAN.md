@@ -31,8 +31,15 @@ Written with tests, without AWS:
   per gateway, only when `var.gateways` carries the IDs from `infra/`); the permits are
   `infra-approval/policies/*_submit_proposal.cedar.tftpl` with a cedarpy decision table
   (`approval/tests/test_proposal_policies.py`, 68 cases) and golden renders that Terraform's render must
-  equal; `rl-gateway-live` may invoke `rl-proposal-live`. Open: the owner's apply and the checkpoint
-  (`tools/list` on each gateway, a dev submission, a duplicate).
+  equal; `rl-gateway-live` may invoke `rl-proposal-live`. Applied by the owner (2026-12-18, again
+  2026-12-21 for the nullable fields, section 10). Checkpoint on the cases gateway (2026-12-21,
+  `python -m agent.propose c001` as `rl-triage`, run by the owner): `tools/list` shows
+  `proposal___submit_proposal` next to the two `cases___*` tools; the first call returns `submitted`
+  and the second, in the same 10-minute window, `duplicate` with the same ID; checked read-only, the
+  duplicate added no execution, table item or audit record; the item has `origin = dev` and status
+  `WAITING`, the execution waits for a decision, and `000-received.json` is in the audit bucket.
+  Nobody decided; the executions end by the 30-minute timeout. Open: `tools/list` on the live
+  gateway as `rl-agent` (the runtime is not deployed yet, Phase 6).
 - Phase 5: `tools/approve.py` with tests (same hash as the workflow; markers for ESC, CR, bidi).
 - OPTIONAL items (2026-12-17), code and tests: the e-mail when a proposal waits (SNS topic in
   `infra-approval/`, published by `register`, `sns:Publish` for `rl-approval-fn` only); the
