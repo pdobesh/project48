@@ -44,6 +44,8 @@ green `checks`. It does not stop the account administrator.
    to three, then starts `rl-approval`. The origin (`dev` or `live`) comes from the function's
    `ORIGIN`, which Terraform sets. A caller cannot choose it.
 2. `Validate` checks everything again: anyone who can start an execution has bypassed the function.
+   It takes the origin from the execution input, so there the control is IAM: only `rl-proposal-fn`
+   (the two proposal functions) and the owner's administrator identity may start an execution.
 3. `WaitForDecision` stores the task token and waits, by default for 30 minutes.
 4. The human runs `tools/approve.py show` and then either `approve` or `reject` (see below).
 5. After an approval, each of these gates must pass. If one fails, the request ends as "no action":
@@ -65,6 +67,9 @@ How a request can end, as the outcome record names it:
 | origin_not_live | dry run only |
 | execute_failed | executed with an error |
 | verified, verify_failed | executed |
+
+The Step Functions execution status is `SUCCEEDED` on every path, a rejection and a timeout
+included. The outcome record is the proof of how a request ended, not the execution status.
 
 ## What the approver sees
 
@@ -147,8 +152,10 @@ follows:
 
 `python tools/audit_pack.py <proposal id>` checks a request's records: the chain, the keys, the
 checksums, the lock, and one version per key. It writes a redacted draft, which the owner reads
-before copying it to `results/approval/`. The approver's reason is free text: the tool removes
-email addresses, access key IDs and long token-like strings from it, but no other personal data.
+before copying it to `results/approval/`. Instance IDs keep only their last four characters, and
+EC2 host names and IPv4 addresses in the command output are masked. The approver's reason is free
+text: the tool removes email addresses, access key IDs and long token-like strings from it, but no
+other personal data.
 
 The pack also holds the CloudTrail event of the approval call, `SendTaskSuccess` or
 `SendTaskFailure` by `rl-approver`, when exactly one is found in the 10 minutes before the decision

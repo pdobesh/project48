@@ -318,3 +318,39 @@ def test_a_refused_cloudtrail_lookup_is_a_note_and_the_pack_stands(tmp_path):
     assert audit_pack.build(FakeAuditS3(chain_records()), ACCOUNT, PID, None, out_dir, out=[].append, trail=Refusing()) == 0
     assert "CloudTrail unavailable (AccessDeniedException)" in (out_dir / "summary.md").read_text(encoding="utf-8")
 
+
+def test_redaction_shortens_instance_ids_and_masks_host_names_and_addresses():
+    record = {
+        "seq": 2,
+        "state": "dry-run",
+        "data": {
+            "instance_id": "i-0123456789abcdef0",
+            "stdout": "host ip-10-0-1-23.eu-north-1.compute.internal (10.0.1.23) on i-89abcdef: ok",
+            "time": "2026-12-21T12:58:03.451Z",
+        },
+    }
+    text = audit_pack.redact(json.dumps(record).encode(), ACCOUNT)
+    data = json.loads(text)["data"]
+    assert data["instance_id"] == "i-def0"
+    assert data["stdout"] == "host <host> (<ip>) on i-cdef: ok"
+    assert data["time"] == "2026-12-21T12:58:03.451Z"
+    assert "0123456789abcdef0" not in text and "10.0.1.23" not in text
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("at 10.0.1.23.", "at <ip>."),
+    ("node-i-0123456789abcdef0 up", "node-i-def0 up"),
+    ("x-i-89abcdef.", "x-i-cdef."),
+    ("version 1.2.3.4.5", "version 1.2.3.4.5"),
+    ("name.10.0.1.23 up", "name.<ip> up"),
+    ("v1.2.3.4.5 and 10.0.1.23.5", "v1.2.3.4.5 and 10.0.1.23.5"),
+])
+def test_redaction_masks_at_the_end_of_a_sentence_and_inside_a_name(text, expected):
+    record = {"seq": 2, "state": "dry-run", "data": {"stdout": text}}
+    assert json.loads(audit_pack.redact(json.dumps(record).encode(), ACCOUNT))["data"]["stdout"] == expected
+
+
+def test_an_instance_id_of_an_unknown_length_stops_the_redaction():
+    record = {"seq": 2, "state": "dry-run", "data": {"stdout": "on i-0123456789ab"}}
+    with pytest.raises(audit_pack.ReadError, match="instance ID or an IPv4 address"):
+        audit_pack.redact(json.dumps(record).encode(), ACCOUNT)

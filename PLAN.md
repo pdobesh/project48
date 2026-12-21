@@ -71,13 +71,15 @@ Open points found while preparing it (each from reading the code; check before r
    `<approver>` mask does not apply. Decide: write a decision record, or say so in `docs/oversight.md`.
 3. `audit_pack.redact` does not mask instance IDs (`instance_id` in the dry-run, execute and verify
    records) or host names in `stdout`; the run book masks instance IDs afterwards with
-   `tools/redact_ssm_commands.py`. Better: mask them in `audit_pack.py`.
+   `tools/redact_ssm_commands.py`. Better: mask them in `audit_pack.py`. *Done (2026-12-21):
+   `audit_pack.redact` keeps `i-<last 4>` and masks EC2 host names and IPv4 addresses.*
 4. A late `approve` after a timeout never reaches Step Functions: `approve.py` refuses it first, because
    the outcome record removes the task token. `TaskTimedOut` is reachable only in a window of about a second.
 5. The Step Functions execution status is `SUCCEEDED` on every path, rejection and timeout included; the
-   outcome record is the proof, and the README should say so.
+   outcome record is the proof, and the README should say so. *Seen on the Phase 4 timeouts
+   (2026-12-21); README and `docs/oversight.md` say so.*
 6. `Validate` takes `origin` from the execution input; the control is IAM (only `rl-proposal-fn` and the
-   owner's admin identity can start executions). One sentence in `docs/oversight.md`.
+   owner's admin identity can start executions). One sentence in `docs/oversight.md`. *Done (2026-12-21).*
 7. `rl-approver` has no `states:Describe*` although decision W5 says it reads the execution; `rl-plan`
    has no `ssm:ListCommands` and no `states:DescribeExecution`. The run book reads with `--profile default`.
 8. `approve.py --profile` is a top-level option and goes before the sub-command; the MFA prompt may not
