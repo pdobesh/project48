@@ -33,6 +33,14 @@ TOOL = "proposal___submit_proposal"
 ACCEPTED = {"submitted", "duplicate"}
 
 
+def arguments(proposal: dict) -> dict:
+    """The tool input: the proposal without its null fields. The gateway refuses a null for a string
+    field; the function puts the nullable fields back as null (rl_common.proposal.with_nulls)."""
+    from rl_common.schema import NULLABLE_FIELDS
+
+    return {k: v for k, v in proposal.items() if not (k in NULLABLE_FIELDS and v is None)}
+
+
 async def submit(endpoint: str, profile: str, caller: str, case: str, epoch: float | None = None) -> dict:
     """Build the dev proposal of the case, check the tool list, call submit_proposal once, report."""
     from tools.dev_proposal import build
@@ -46,7 +54,7 @@ async def submit(endpoint: str, profile: str, caller: str, case: str, epoch: flo
         problem = mcp_client.tool_list_problem(names)
         if problem or TOOL not in names:
             raise mcp_client.CheckFailed(problem or f"the gateway does not list {TOOL} for this caller")
-        result = await client.call_tool(TOOL, body["proposal"])
+        result = await client.call_tool(TOOL, arguments(body["proposal"]))
     answer = mcp_client.result_body(result)
     report["answer"] = json.loads(mcp_client.mask(json.dumps(answer)))
     proposal_id = answer.get("proposal_id")

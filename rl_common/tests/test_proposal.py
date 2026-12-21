@@ -96,3 +96,20 @@ def test_check_input_refuses_a_bad_envelope():
     assert rules.check_input({"origin": "dev"}, "dev-x", "2026-12-16T10:00:00Z")[2]
     assert rules.check_input({"origin": "live", "proposal": BASE, "extra": 1}, "x", "2026-12-16T10:00:00Z")[2]
     assert rules.check_input({"origin": "dev", "proposal": BASE}, "x", "yesterday")[2]
+
+
+def test_the_nullable_fields_are_alert_runbook_step_and_revert_commit():
+    assert schema.NULLABLE_FIELDS == ("alert", "runbook_step", "revert_commit")
+
+
+def test_with_nulls_puts_back_only_the_absent_nullable_fields():
+    p = {"schema_version": 2, "runbook_step": "rerun_backup_job", "summary": "s"}
+    assert rules.with_nulls(p) == {**p, "alert": None, "revert_commit": None}
+    assert rules.with_nulls({**p, "alert": "X"})["alert"] == "X"
+    assert "root_cause" not in rules.with_nulls(p) and "confidence" not in rules.with_nulls(p)
+    assert rules.with_nulls(p) is not p and "alert" not in p
+
+
+@pytest.mark.parametrize("value", [None, [], "text", 3])
+def test_with_nulls_leaves_anything_but_an_object_alone(value):
+    assert rules.with_nulls(value) is value

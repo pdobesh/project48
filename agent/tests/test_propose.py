@@ -34,8 +34,10 @@ def test_a_submitted_or_duplicate_dev_proposal_passes(monkeypatch, status):
 def test_the_call_is_one_submit_proposal_with_the_dev_proposal_and_no_origin(monkeypatch):
     client = FakeClient(SERVED, text_result({"status": "submitted", "proposal_id": NAME}))
     run(monkeypatch, client)
-    assert client.calls == [(propose.TOOL, BODY["proposal"])]
-    assert "origin" not in client.calls[0][1] and NAME.startswith("dev-")
+    sent = client.calls[0][1]
+    assert client.calls == [(propose.TOOL, sent)] and None not in sent.values()
+    assert "origin" not in sent and "revert_commit" not in sent and NAME.startswith("dev-")
+    assert {**sent, "revert_commit": None} == BODY["proposal"]
 
 
 def test_a_refusal_does_not_pass_and_its_details_are_masked(monkeypatch):
