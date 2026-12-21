@@ -22,6 +22,14 @@ Written with tests, without AWS:
   fixtures), `shellcheck` clean, `tools/check_ssm_docs.py` for the deployed copy.
 - Phase 3: the definition (45 states), the graph test (26 mutations, all found), the four
   functions, `rl_common` additions, `infra-approval/` with 9 mocked `terraform test` runs.
+  Checkpoint against AWS (2026-12-21, run by the owner, checked read-only): a hand-made put to the
+  audit bucket as the account administrator is refused by the bucket policy; a delete of a record's
+  version as the administrator is refused by the bucket policy; the same delete as `rl-apply`, the one
+  role allowed to delete, without the governance bypass, is refused by Object Lock. Afterwards each
+  record still has its one version, no delete marker, no new object. The two dev proposals of the
+  Phase 4 checkpoint ended by the 30-minute timeout: `001-outcome.json` with decision `timeout` and
+  action `none`, its `prev_sha256` equal to the hash of `000-received.json`, the table items `DONE`
+  without the task token.
 - Checked against AWS read-only (2026-12-16, `claude-ro`): `tools/check_state_machine.py`
   (ValidateStateMachineDefinition: OK, 0 diagnostics; a broken JSONata expression, a dangling
   `Next` and an unknown field are each found) and `tools/check_golden.py` (Access Analyzer: 0
