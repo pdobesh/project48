@@ -78,7 +78,9 @@ python tools/approve.py reject <proposal id> --reason "<why>"
 
 An approval with a `--shown` that is not the hash of what the workflow rendered executes nothing. A
 `dev` proposal never gets past its dry run. A timeout, a rejection, an error or a disabled kill switch
-ends in "no action", with an audit record that says which.
+ends in "no action", with an audit record that says which. The Step Functions execution status is
+`SUCCEEDED` on every path, a rejection and a timeout included: the outcome record, not the execution
+status, says how a request ended (`tools/audit_pack.py` checks it).
 
 ## From Briefs 5 to 7
 

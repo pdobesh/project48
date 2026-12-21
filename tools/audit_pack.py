@@ -14,8 +14,10 @@ Reads audit/<date>/<proposal id>/*.json from rl-audit-<account>-eu-north-1 and c
 Writes the pack (default audit-pack-<proposal id>/, ignored by git):
   records/<seq>-<state>.json   each record, redacted: the account ID becomes <ACCOUNT_ID>, the
                                approver <approver>, an IAM user name <user>, a role session name
-                               <session>; in any text an email address <email>, an access key ID
-                               <access-key-id>, a run of 100 or more token characters <long-token>
+                               <session>; an instance ID is kept only as i-<last 4 characters>
+                               (as tools/redact_ssm_commands.py does); in any text an EC2 host name
+                               <host>, an IPv4 address <ip>, an email address <email>, an access key
+                               ID <access-key-id>, a run of 100 or more token characters <long-token>
   cloudtrail-approval.json     the CloudTrail event of the approval call (brief OPTIONAL), when one
                                can be matched: SendTaskSuccess or SendTaskFailure by rl-approver in
                                the 10 minutes before the decision record. Only selected fields: who,
@@ -55,6 +57,14 @@ if str(ROOT) not in sys.path:
 from rl_common import audit  # noqa: E402
 
 REGION = "eu-north-1"
+# The same shapes as tools/redact_ssm_commands.py: an instance ID keeps its last 4 characters.
+# The lookbehind does not exclude "-", so an ID inside a name such as node-i-<id> is shortened too.
+INSTANCE = re.compile(r"(?<![A-Za-z0-9])i-([0-9a-f]{8}|[0-9a-f]{17})(?![0-9a-f])")
+HOST = re.compile(r"\bip-[0-9]{1,3}(-[0-9]{1,3}){3}(\.[A-Za-z0-9-]+)*")
+# Not part of a longer dotted number (1.2.3.4.5), but a full stop before or after it is fine.
+IPV4 = re.compile(r"(?<![0-9])(?<![0-9]\.)([0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9]|\.[0-9])")
+# What must not survive: an instance ID longer than 4 characters, an IPv4 address.
+LEFTOVER = re.compile(r"(?<![A-Za-z0-9])i-[0-9a-f]{5,}|" + IPV4.pattern)
 KEY = re.compile(r"audit/(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})/(?P<id>[A-Za-z0-9_-]{1,80})/(?P<seq>[0-9]{3})-(?P<state>[a-z-]+)\.json")
 DATE_PREFIX = re.compile(r"audit/([0-9]{4}-[0-9]{2}-[0-9]{2})/")
 MAX_RECORDS = 100
@@ -176,7 +186,9 @@ def key_problems(records: list[Record], proposal_id: str) -> list[str]:
 
 
 def redact(body: bytes, account: str) -> str:
-    """A record for a public repository: no account ID, no approver identity, no IAM user name."""
+    """A record for a public repository: no account ID, no approver identity, no IAM user name, no
+    full instance ID, no host name or IP address (the dry-run, execute and verify records carry the
+    instance ID and the command output)."""
     document = json.loads(body)
 
     def walk(node: object) -> object:
@@ -192,12 +204,17 @@ def redact(body: bytes, account: str) -> str:
             node = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", "<email>", node)
             node = re.sub(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b", "<access-key-id>", node)
             node = re.sub(r"[A-Za-z0-9+/=_.-]{100,}", "<long-token>", node)
+            node = INSTANCE.sub(lambda m: "i-" + m.group(1)[-4:], node)
+            node = HOST.sub("<host>", node)
+            node = IPV4.sub("<ip>", node)
             return node.replace(account, "<ACCOUNT_ID>")
         return node
 
     text = json.dumps(walk(document), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     if account in text:
         raise ReadError("the account ID survived redaction")
+    if LEFTOVER.search(text):
+        raise ReadError("an instance ID or an IPv4 address survived redaction")
     return text
 
 
