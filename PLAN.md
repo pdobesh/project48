@@ -60,6 +60,17 @@ Written with tests, without AWS:
   Nobody decided; the executions end by the 30-minute timeout. Open: `tools/list` on the live
   gateway as `rl-agent` (the runtime is not deployed yet, Phase 6).
 - Phase 5: `tools/approve.py` with tests (same hash as the workflow; markers for ESC, CR, bidi).
+  First live use (2026-12-22, run by the owner, checked read-only): `list`, `show` and `reject` as
+  `rl-approver` on a dev proposal from `python -m agent.propose c001`. The rejection left
+  `000-received`, `001-decision` (decision `rejected`, the reason, the approver) and `002-outcome`
+  (`count` 3, no Cause); `tools/audit_pack.py` found the hash chain, keys, checksums, Object Lock and
+  one version per key in order and attached the `SendTaskFailure` call by `rl-approver` from CloudTrail
+  (`mfaAuthenticated` false: MFA is off). The table item is `DONE` without the task token, and
+  `rl-runbook` received no command. A first proposal timed out before the decision: `000-received`
+  and `001-outcome` (`timeout`), no decision record, no CloudTrail call. Found on the way, now in
+  `docs/runs.md`: `list` shows a proposal only about 10 seconds after `submitted`; the
+  `[profile rl-approver]` block was missing from `~/.aws/config`; `agent.propose` reports
+  `same_id_as_computed` false when its call crosses a 10-minute bucket.
 - OPTIONAL items (2026-12-17), code and tests: the e-mail when a proposal waits (SNS topic in
   `infra-approval/`, published by `register`, `sns:Publish` for `rl-approval-fn` only); the
   CloudTrail event of the approval call in `tools/audit_pack.py` (management events, Event
@@ -88,6 +99,8 @@ Open points found while preparing it (each from reading the code; check before r
    The outcome keeps no Cause that is a JSON object (what `approve.py` sends), so the approver is stored
    only under `approver`, and `CALLS["rejected"]` finds the `SendTaskFailure` call. A rejection has 3
    records, a timeout 2. `record.clean` now bounds integers (`math.isfinite` overflowed on a huge one).*
+   *Seen live (2026-12-22): three records for a rejection and two for a timeout; the pack attaches the
+   rejection's `SendTaskFailure` (progress notes, Phase 5).*
 3. `audit_pack.redact` does not mask instance IDs (`instance_id` in the dry-run, execute and verify
    records) or host names in `stdout`; the run book masks instance IDs afterwards with
    `tools/redact_ssm_commands.py`. Better: mask them in `audit_pack.py`. *Done (2026-12-21):
@@ -310,7 +323,7 @@ The AI never does these.
 
 ### During the work
 - [ ] Review and apply the permissions pull request in `bootstrap/` (Phase 1).
-- [ ] Add `[profile rl-approver]` with `mfa_serial` to `~/.aws/config` (Terraform prints the block).
+- [ ] Add `[profile rl-approver]` with `mfa_serial` to `~/.aws/config` (Terraform prints the block). *(2026-12-22: added from `terraform output -raw aws_config_snippet` in `bootstrap/`, without `mfa_serial` as MFA is off.)*
 - [ ] Apply `infra-approval/` as `rl-apply` (Phases 2–4).
 - [ ] The six runs of Phase 6. The owner types every `--reason`.
 - [ ] Read the session cost in Billing the next day.
