@@ -5,9 +5,13 @@ comments, so the reasons live here. The rendered result for account `11112222333
 `../tests/golden/<role>.json`; `python tools/update_golden.py` rewrites those files after a change.
 
 Placeholders, and nothing else: `${partition}`, `${region}`, `${account_id}`, `${model_id}`,
-`${project_tag}`, `${state_bucket}`, `${state_prefix}`, `${evidence_bucket}`, `${agent_runtime}`,
-`${agent_state}`, `${plans_prefix}`, `${artifacts_bucket}`. The last three are Brief 7's own keys
-(`project47/…`); they do not follow `${state_prefix}`, which is `project47` since the state move.
+`${project_tag}`, `${state_bucket}`, `${state_prefix}`, `${evidence_bucket}`, `${approval_state_key}`,
+`${state_machine}`, `${proposal_table}`, `${audit_bucket}`, `${approval_topic}`, `${agent_runtime}`,
+`${agent_state}`, `${plans_prefix}`, `${artifacts_bucket}`. The five from `${approval_state_key}` to
+`${approval_topic}` are Brief 8's (PLAN.md, decision G2); `${approval_state_key}` is
+`project48/infra-approval`, so it does not follow `${state_prefix}` either. The last three are
+Brief 7's own keys (`project47/…`); they do not follow `${state_prefix}`, which is `project47` since
+the state move.
 
 ## Shared parts and the one managed policy (Brief 7, A0)
 
@@ -18,7 +22,7 @@ JSON object with `Statement` only.
 |---|---|---|
 | `agent-read` | `rl-plan`, `rl-ci-agent-plan` | appended to the role's own inline policy |
 | `agent-stack` | `rl-apply`, `rl-ci-agent-deploy` | the customer managed policy `policy/rl/rl-agent-stack`, attached to both |
-| `rl-operator-agent` | `rl-operator` | the role's allows, first in its inline policy (`rl-operator.json.tftpl` has no statement of its own); the role is new, the operator roles of Briefs 3 and 4 stay with the drills (PLAN.md, S2) |
+| `rl-operator-agent` | `rl-operator` | the role's allows, first in its inline policy (`rl-operator.json.tftpl` has no statement of its own); the role is new, the operator roles of Briefs 3 and 4 stay with the drills (Brief 7 PLAN.md, decision D8 and owner decision S2, in `project47`) |
 | `rl-operator-brief8` | `rl-operator` | appended after `rl-operator-agent`: explicit Deny statements only (Brief 8, PLAN.md Phase 1 step 3), on `document/rl-runbook`, every association, the state machine `rl-approval` (its versions and aliases included) and its executions (redrive included), the task results and the audit bucket. A deny wins over any allow, so a later widening of the role cannot reach them. A port of `rl-operator` from `project47` keeps this part. |
 
 `rl-agent-stack` is the one exception to "one inline policy per role, no managed policy". IAM counts
@@ -28,11 +32,13 @@ policy attached to both roles makes "the agent statements of `rl-apply` and `rl-
 identical" true by construction. Its golden file is `../tests/golden/managed/rl-agent-stack.json`, and
 each role's golden file shows it under `managed_policies`. The CI roles deny every change to it.
 
-## The CI roles (`/rl/ci/`, PLAN.md decision D1)
+## The CI roles (`/rl/ci/`, Brief 7 PLAN.md decision D1, in `project47`)
 
 `rl-ci-agent-plan` and `rl-ci-agent-deploy` trust GitHub's OIDC provider (owned by `projekt41`) for
-this repository only, with `StringEquals` on the immutable subject (numeric owner and repository IDs).
-Each carries explicit denies, the only Deny statements in this module:
+the repository `project47` only (`var.github_repo`), with `StringEquals` on the immutable subject
+(numeric owner and repository IDs). No workflow of this repository can assume them. Each carries
+explicit denies. With the five of `rl-operator` (part `rl-operator-brief8`, above), they are the only
+Deny statements in this module:
 
 - everything but the named IAM reads (`NotAction`, no wildcard) on `role/rl/ci/*`,
   `policy/rl/rl-agent-stack`, the OIDC provider, and the Brief 6 state keys of `bootstrap/` and `infra/`;
@@ -70,16 +76,18 @@ same script.
 
 An S3 bucket ARN names no account, and bucket names are global. If a lab bucket were deleted and someone
 else created one with the same name, a name-only policy would let `rl-tool-cases` read planted
-evidence and let the tools write into a stranger's bucket. Every S3 statement therefore requires
+evidence and let the tools write into a stranger's bucket. Every S3 Allow statement therefore requires
 `s3:ResourceAccount` = `${account_id}`; `tests/roles.tftest.hcl` checks it. `s3:CreateBucket` is the
 one exception: the bucket it names does not exist yet, and a new bucket is always the caller's own.
+A Deny carries no such condition, so it also holds for a bucket of the same name elsewhere: the CI
+roles' denies and the audit bucket deny of `rl-operator` leave it out on purpose.
 Code that calls S3 passes `ExpectedBucketOwner` as well (boto3), so the check also holds for any
 identity whose policy is wider than these.
 
 ## Statements on `"Resource": "*"`
 
-`tests/roles.tftest.hcl` allows `"*"` for these actions only, and each such statement must carry
-`aws:RequestedRegion`:
+`tests/roles.tftest.hcl` allows `"*"` for these twenty actions only, and each such statement must
+carry `aws:RequestedRegion`:
 
 - `bedrock-agentcore:CreateGateway`, `bedrock-agentcore:CreatePolicyEngine`: the service
   authorization reference lists no resource type for them, so no ARN can narrow them. The statement
@@ -104,11 +112,23 @@ authorization reference:
 - `xray:PutTelemetryRecords`, `xray:GetSamplingRules`, `xray:GetSamplingTargets` (`rl-agent`): the
   other three actions of the AgentCore Runtime execution role's tracing.
 
-## Known gaps, to settle with the first apply (PLAN.md, section 12)
+Brief 8 adds four, also without a resource type, and gives `ssm:GetCommandInvocation` to
+`rl-approval-flow` as well:
+
+- `ec2:DescribeInstances` (`rl-approval-fn`): the function looks up the one running instance tagged
+  `Project`.
+- `states:SendTaskSuccess`, `states:SendTaskFailure` (`rl-approver`): the role's trust is the control.
+  `rl-operator` denies both on `"*"`.
+- `states:ValidateStateMachineDefinition` (`rl-apply`): the AWS provider calls it before it creates a
+  state machine; the first apply of `infra-approval/` found it.
+
+## Known gaps, to settle with the first apply (Brief 6 PLAN.md, section 12, in `project46`)
 
 - Whether `CreateGateway` also creates a workload identity and so needs
   `bedrock-agentcore:CreateWorkloadIdentity`. The probe prints the field; add the action only if it
-  is there.
+  is there. *Settled in Brief 6: it does. The first `infra/` applies were denied `TagResource` and then
+  `CreateWorkloadIdentity`, and `rl-apply` got exactly those (statement
+  `AgentCoreGatewayWorkloadIdentity`; Brief 6 PLAN.md, section 12).*
 - Log deliveries (Session B): CloudWatch Logs and X-Ray update a resource policy when a delivery is
   created. `rl-apply` gets no `logs:PutResourcePolicy` or `xray:PutResourcePolicy`. The second
   permissions pull request (B1) puts those resource policies into `bootstrap/observability.tf`
@@ -116,8 +136,8 @@ authorization reference:
 - `rl-agent` (Brief 7) has what the plan names (A0): its zip by version ID, its own log groups
   (`CreateLogGroup`, `DescribeLogStreams`, `DescribeLogGroups`, streams and events), the four X-Ray
   actions and the metrics namespace. No ECR, no workload access token (the agent signs its gateway
-  calls with SigV4), no `logs:PutResourcePolicy` (PLAN.md O1). Its first deploy names what is
-  missing, one action at a time.
+  calls with SigV4), no `logs:PutResourcePolicy` (Brief 7 PLAN.md, decision O1, in `project47`). Its
+  first deploy names what is missing, one action at a time.
 - `CreateAgentRuntime` lists `iam:PassWorkloadIdentityTemplate` and
   `bedrock-agentcore:PassCapacityProvider` among its related actions in the service authorization
   reference. Neither is granted; the first deploy shows whether a plain runtime needs either.
