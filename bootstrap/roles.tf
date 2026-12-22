@@ -18,10 +18,12 @@
 #   - agent-stack (rl-apply and rl-ci-agent-deploy) is the one customer managed policy of this module,
 #     rl-agent-stack, attached to both. IAM counts all inline policies of a role against one limit of
 #     10,240 characters, and rl-apply with the agent statements inline would pass it (PLAN.md, A0).
-#   - rl-operator-agent is the whole policy of rl-operator, the owner's identity for calling the agent
-#     (PLAN.md, decisions K2 and S2). The role is new here: the operator roles of Briefs 3 and 4
-#     (project43-rl-operator, project44-rl-operator) stay with the drills, so D8 creates instead of
-#     taking over.
+#   - rl-operator-agent and rl-operator-brief8 are the whole policy of rl-operator, the owner's identity
+#     for calling the agent (PLAN.md, decisions K2 and S2). The role is new here: the operator roles of
+#     Briefs 3 and 4 (project43-rl-operator, project44-rl-operator) stay with the drills, so D8 creates
+#     instead of taking over. rl-operator-brief8 holds only explicit Deny statements (Brief 8, PLAN.md
+#     Phase 1 step 3): the runbook, the state machine, task results and the audit bucket stay out of
+#     reach even if a later change widens the role. A port from project47 keeps that part.
 
 data "aws_caller_identity" "current" {}
 
@@ -53,7 +55,7 @@ locals {
 
   # Statements that must be identical in several roles.
   parts = {
-    for part in ["agent-stack", "agent-read", "rl-operator-agent"] :
+    for part in ["agent-stack", "agent-read", "rl-operator-agent", "rl-operator-brief8"] :
     part => jsondecode(templatefile("${path.module}/policies/parts/${part}.json.tftpl", local.template_vars)).Statement
   }
 
@@ -243,7 +245,7 @@ locals {
       path        = "/"
       description = "Brief 7 operator: invoke the agent's endpoint live, stop its sessions, set the kill switch. Nothing else."
       trust       = local.trust_admins
-      parts       = ["rl-operator-agent"]
+      parts       = ["rl-operator-agent", "rl-operator-brief8"]
     }
     "rl-tool-cases" = {
       path        = "/rl/"

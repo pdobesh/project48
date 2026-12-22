@@ -49,7 +49,6 @@ holds the approver's access key could approve a proposal. `docs/oversight.md` sa
 | `tools/audit_pack.py` | One request's audit records: hash chain, keys, checksums, Object Lock, one version per key; the CloudTrail event of the approval call with its MFA flag; writes a redacted copy for `results/approval/` (profile `rl-plan`, CloudTrail with `default`) |
 | `tools/open_pr.py` | After an approved `propose_pr`: `git revert` of `revert_commit` on a new branch of a local GitOps checkout, only if the SHA is in the `k8s_release` evidence; pushes nothing (owner, profile `rl-approver`) |
 | `tools/check_negative.py` | Negative checks with Access Analyzer `CheckAccessNotGranted` on the golden inline policies: `rl-agent`, `rl-triage`, `rl-operator` may not `ssm:SendCommand` (`rl-runbook`, `AWS-RunShellScript`), `states:SendTask*`, `states:StartExecution`; `rl-triage` not `lambda:InvokeFunction` on `rl-proposal-live`; `rl-ci-apply` not `s3:BypassGovernanceRetention`; four expected-FAIL sanity pairs; a role without a golden file is skipped; `--save <dir>` writes `negative/checks.md` (read-only, free) |
-| `tools/check_operator_part.py` | The Brief 8 part of `rl-operator` (`bootstrap/policies/pending/`, not wired in until Brief 7's takeover): static rules, Access Analyzer `validate_policy`, 70 simulator cases with a synthetic Brief 3 allow policy, an over-broad allow included on purpose; `--offline` evaluates without AWS |
 | `tools/redact_ssm_commands.py` | The JSON of `aws ssm list-commands` redacted for `results/approval/`: account ID, instance IDs as `i-<last 4>`, output dropped; `--proposal` keeps one proposal's commands; fails if an identifier survives |
 | `tools/dev_proposal.py` | The name and input of a hand-made `dev` execution for run 6, built from a case; no AWS |
 | `docs/runs.md`, `results/approval/README.md` | The Phase 6 run book (commands, expected records, evidence) and the redaction rules and layout of the saved results |
@@ -152,7 +151,7 @@ X3). Each is replaced by swapping files, not code.
 ## Checks with the read-only profile (local)
 
 ```powershell
-python tools/check_golden.py         # Access Analyzer validation + IAM policy simulator on the golden files (90 pairs)
+python tools/check_golden.py         # Access Analyzer validation + IAM policy simulator on the golden files (283 pairs)
 python tools/check_state_machine.py  # Step Functions validation of the rendered rl-approval definition
 python tools/check_ssm_docs.py       # after the apply: the deployed rl-* documents against the repository
 ```

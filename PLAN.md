@@ -17,7 +17,7 @@ Written with tests, without AWS:
   `terraform test` for `bootstrap/`, `infra/` and `infra-approval/`); the four new roles and the
   changes to `rl-apply`, `rl-plan` (also reads the audit records, for `tools/audit_pack.py`),
   `rl-gateway-cases`, with golden files and rules in `bootstrap/tests/roles.tftest.hcl`.
-  Open: the `rl-operator` part (step 3), after Brief 7's role is in this tree.
+  The `rl-operator` part (step 3): in the role since 2026-12-22, its deny statements only (open point 11).
 - Phase 2: `rl-runbook`, `approval/ssm_rules.py`, `approval/tests/test_ssm_documents.py` (8 broken
   fixtures), `shellcheck` clean, `tools/check_ssm_docs.py` for the deployed copy.
 - Phase 3: the definition (45 states), the graph test (26 mutations, all found), the four
@@ -59,7 +59,8 @@ Written with tests, without AWS:
 Prepared offline (2026-12-17, pull request 7): the Phase 6 run book `docs/runs.md`, the layout and
 redaction rules of `results/approval/`, `tools/redact_ssm_commands.py`, `tools/dev_proposal.py`,
 `tools/check_negative.py` (Access Analyzer on the golden role policies), and the Brief 8 part of
-`rl-operator` as a pending template in `bootstrap/policies/pending/` with `tools/check_operator_part.py`.
+`rl-operator` as a pending template in `bootstrap/policies/pending/` with `tools/check_operator_part.py`
+(both gone since 2026-12-22: the part is in the role, its cases are in `tools/check_golden.py`).
 The run book was written from the code and has not been run.
 
 Open points found while preparing it (each from reading the code; check before relying on it):
@@ -95,6 +96,19 @@ Open points found while preparing it (each from reading the code; check before r
     which this tree's rules refuse; `rl-sync` stays allowed through Brief 3's statements; the pending
     test asserts loosen five asserts to `Effect == "Allow"`; verify the resource type of
     `ssm:UpdateAssociation` with the simulator. Details: `bootstrap/policies/pending/README.md`.
+    *Done (2026-12-22): no takeover. `rl-operator` is Brief 7's own narrow role (it invokes the endpoint
+    `live` and sets the kill switch); the operator roles of Briefs 3 and 4 stay with the drills. Only the
+    part's deny statements came over, as `bootstrap/policies/parts/rl-operator-brief8.json.tftpl`:
+    `rl-runbook` (now also `ssm:UpdateAssociation`, whose `document` resource type is optional, while
+    `association` is required), every association, the state machine and its executions (added: its
+    versions and aliases, which are authorized on their own ARN, and `states:RedriveExecution`, which
+    resumes a failed execution without a new start), the task results and the audit bucket. The two
+    allows for `rl-drill` and `rl-evidence` did not: the role sends no command. Checked by the run
+    `rl_operator_cannot_run_or_change_the_runbook_or_the_approval` in `bootstrap/tests/roles.tftest.hcl`
+    (four older asserts now count Allow statements only) and by 66 simulator cases in
+    `tools/check_golden.py`, half of them with an allow far too wide on purpose. An apply of
+    `bootstrap/` from `project47` (shared state) would drop the part again: its plan must not change
+    `rl-operator`. Still open: who starts the drills in Phase 6, since `docs/runs.md` names `rl-operator`.*
 12. The drill and agent commands of Briefs 3, 4 and 7 are placeholders in the run book (`<drill start>`,
     `<drill reset>`, `<agent run>`).
 
@@ -327,7 +341,7 @@ Section 4. **Checkpoint:** the `aws_devops` decision is made; the approver user 
 ### Phase 1 — Skeleton and the permissions pull request (MUST 0)
 1. Copy of `project47` at `ba1c969`; `CLAUDE.md`, `README.md`, guard rails, security agent, `checks.yml`.
 2. `bootstrap/policies/`: the four new role templates, changes to `rl-apply` (manage `stateMachine:rl-approval`, `table/rl-proposals`, `function:rl-approval-*`, `function:rl-proposal-*`, the audit bucket with `s3:BypassGovernanceRetention`, `document/rl-runbook`; `iam:PassRole` on `role/rl/*` gains `states.amazonaws.com`), `rl-plan` (read them), the gateway roles (invoke their own proposal function). Golden files and `roles.tftest.hcl` additions.
-3. `rl-operator` as a template part (allow `rl-drill` and `rl-evidence` by name, explicit deny on `rl-runbook` for every action that can run or change it), applied after Brief 7's takeover.
+3. `rl-operator` as a template part (allow `rl-drill` and `rl-evidence` by name, explicit deny on `rl-runbook` for every action that can run or change it), applied after Brief 7's takeover. *2026-12-22: the deny statements only, in Brief 7's own role (open point 11).*
 4. `rl-approver` with the comment about `"*"`.
 
 **Checkpoint:** `terraform test` in `bootstrap/` green; golden files match; the owner applied; the policy simulator shows `rl-operator` denied on `rl-runbook`.

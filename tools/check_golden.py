@@ -7,7 +7,8 @@ real resource is involved):
      statements. Policy validation is part of the Free plan.
   2. iam:SimulateCustomPolicy on the allow/deny pairs in CASES below (each role with its inline and
      managed policies, and the unattached parts on their own): what each role must and must not
-     be able to do.
+     be able to do. rl-operator is simulated a second time as "rl-operator+wide", with WIDE (an
+     allow far too wide on purpose) added: its explicit denies must still win.
 
     python tools/check_golden.py                     # profile "default" (read-only is enough)
     python tools/check_golden.py --profile other
@@ -38,6 +39,24 @@ KILL_SWITCH = f"arn:aws:ssm:{R}:{A}:parameter/rl/agent/enabled"
 TOPIC = f"arn:aws:sns:{R}:{A}:rl-approval-waiting"
 ZIP = f"arn:aws:s3:::rl-artifacts-{A}-{R}/agent"
 RT = f"arn:aws:bedrock-agentcore:{R}:{A}:runtime/rl_agent"
+AUDIT_RECORD = f"{AUDIT}/audit/2026-12-20/live-0123abcd/000-received.json"
+ASSOCIATION = f"arn:aws:ssm:{R}:{A}:association/0123abcd-0123-0123-0123-0123456789ab"
+# What rl-operator denies explicitly (Brief 8, PLAN.md Phase 1 step 3; .claude/agents/public-repo-security.md).
+OPERATOR_RUNBOOK_DENIES = (
+    "ssm:SendCommand", "ssm:CreateDocument", "ssm:UpdateDocument", "ssm:UpdateDocumentDefaultVersion",
+    "ssm:UpdateDocumentMetadata", "ssm:ModifyDocumentPermission", "ssm:DeleteDocument",
+    "ssm:CreateAssociation", "ssm:CreateAssociationBatch", "ssm:UpdateAssociation",
+)
+OPERATOR_AUDIT_OBJECT_DENIES = (
+    "s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:BypassGovernanceRetention",
+    "s3:PutObjectRetention", "s3:PutObjectLegalHold",
+)
+OPERATOR_AUDIT_BUCKET_DENIES = ("s3:PutBucketObjectLockConfiguration", "s3:PutBucketPolicy", "s3:DeleteBucketPolicy", "s3:DeleteBucket")
+# Far too wide on purpose, and only ever simulated: rl-operator's explicit denies have to beat all of it.
+WIDE = {
+    "Version": "2012-10-17",
+    "Statement": [{"Sid": "FarTooWideOnPurpose", "Effect": "Allow", "Action": ["ssm:*", "states:*", "s3:*"], "Resource": "*"}],
+}
 SLR = f"arn:aws:iam::{A}:role/aws-service-role/runtime-identity.bedrock-agentcore.amazonaws.com/AWSServiceRoleForBedrockAgentCoreRuntimeIdentity"
 
 
@@ -297,6 +316,31 @@ CASES = [
     ("rl-operator", "ssm:PutParameter", f"arn:aws:ssm:{R}:{A}:parameter/rl/agent/enabled", [], "allowed"),
     ("rl-operator", "ssm:PutParameter", f"arn:aws:ssm:{R}:{A}:parameter/rl/agent/gateway-url", [], "implicitDeny"),
     ("rl-operator", "bedrock:InvokeModel", f"arn:aws:bedrock:{R}::foundation-model/amazon.nova-lite-v1:0", [], "implicitDeny"),
+    # Brief 8: the operator sends no command at all, and explicit denies keep the runbook, the workflow
+    # and the audit record out of its reach.
+    ("rl-operator", "ssm:SendCommand", f"arn:aws:ssm:{R}:{A}:document/rl-drill", [], "implicitDeny"),
+    ("rl-operator", "ssm:SendCommand", f"arn:aws:ssm:{R}:{A}:document/rl-evidence", [], "implicitDeny"),
+    ("rl-operator", "ssm:SendCommand", f"arn:aws:ssm:{R}::document/AWS-RunShellScript", [], "implicitDeny"),
+    *[("rl-operator", a, RUNBOOK, [], "explicitDeny") for a in OPERATOR_RUNBOOK_DENIES],
+    ("rl-operator", "ssm:UpdateAssociation", ASSOCIATION, [], "explicitDeny"),
+    *[("rl-operator", a, APPROVAL, [], "explicitDeny") for a in ("states:StartExecution", "states:UpdateStateMachine", "states:DeleteStateMachine")],
+    *[("rl-operator", "states:StartExecution", f"{APPROVAL}:{q}", [], "explicitDeny") for q in ("1", "live")],  # a version, an alias
+    *[("rl-operator", a, f"arn:aws:states:{R}:{A}:execution:rl-approval:live-0123abcd", [], "explicitDeny") for a in ("states:StopExecution", "states:RedriveExecution")],
+    *[("rl-operator", a, "*", IN_REGION, "explicitDeny") for a in ("states:SendTaskSuccess", "states:SendTaskFailure")],
+    *[("rl-operator", a, AUDIT_RECORD, OWN, "explicitDeny") for a in OPERATOR_AUDIT_OBJECT_DENIES],
+    *[("rl-operator", a, AUDIT, OWN, "explicitDeny") for a in OPERATOR_AUDIT_BUCKET_DENIES],
+    # The same role with WIDE: the wide allow is real (first three), and every explicit deny still wins.
+    ("rl-operator+wide", "ssm:SendCommand", f"arn:aws:ssm:{R}:{A}:document/rl-drill", [], "allowed"),
+    ("rl-operator+wide", "states:DescribeStateMachine", APPROVAL, [], "allowed"),
+    ("rl-operator+wide", "s3:GetObject", AUDIT_RECORD, OWN, "allowed"),
+    *[("rl-operator+wide", a, RUNBOOK, [], "explicitDeny") for a in OPERATOR_RUNBOOK_DENIES],
+    ("rl-operator+wide", "ssm:UpdateAssociation", ASSOCIATION, [], "explicitDeny"),
+    *[("rl-operator+wide", a, APPROVAL, [], "explicitDeny") for a in ("states:StartExecution", "states:UpdateStateMachine", "states:DeleteStateMachine")],
+    *[("rl-operator+wide", "states:StartExecution", f"{APPROVAL}:{q}", [], "explicitDeny") for q in ("1", "live")],
+    *[("rl-operator+wide", a, f"arn:aws:states:{R}:{A}:execution:rl-approval:live-0123abcd", [], "explicitDeny") for a in ("states:StopExecution", "states:RedriveExecution")],
+    *[("rl-operator+wide", a, "*", IN_REGION, "explicitDeny") for a in ("states:SendTaskSuccess", "states:SendTaskFailure")],
+    *[("rl-operator+wide", a, AUDIT_RECORD, OWN, "explicitDeny") for a in OPERATOR_AUDIT_OBJECT_DENIES],
+    *[("rl-operator+wide", a, AUDIT, OWN, "explicitDeny") for a in OPERATOR_AUDIT_BUCKET_DENIES],
     ("rl-triage", "bedrock-agentcore:InvokeAgentRuntime", f"{RT}-a1b2c3d4e5/runtime-endpoint/live", [], "implicitDeny"),
     ("rl-plan", "bedrock-agentcore:InvokeAgentRuntime", f"{RT}-a1b2c3d4e5/runtime-endpoint/live", [], "implicitDeny"),
 ]
@@ -394,6 +438,8 @@ def main() -> int:
     analyzer = session.client("accessanalyzer")
     problems = validate(analyzer, documents) + validate_parts(analyzer, parts) + validate_resource_policies(analyzer, policies)
     documents.update({name: {"inline_policies": {name: policy}} for name, policy in parts.items()})
+    # Simulated only, never validated or applied: rl-operator's own policy plus WIDE.
+    documents["rl-operator+wide"] = {**documents["rl-operator"], "managed_policies": {"wide": WIDE}}
     failures = simulate(session.client("iam"), documents)
     return 1 if problems or failures else 0
 

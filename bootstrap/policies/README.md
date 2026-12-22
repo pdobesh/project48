@@ -18,7 +18,8 @@ JSON object with `Statement` only.
 |---|---|---|
 | `agent-read` | `rl-plan`, `rl-ci-agent-plan` | appended to the role's own inline policy |
 | `agent-stack` | `rl-apply`, `rl-ci-agent-deploy` | the customer managed policy `policy/rl/rl-agent-stack`, attached to both |
-| `rl-operator-agent` | `rl-operator` | the role's whole inline policy (`rl-operator.json.tftpl` has no statement of its own); the role is new, the operator roles of Briefs 3 and 4 stay with the drills (PLAN.md, S2) |
+| `rl-operator-agent` | `rl-operator` | the role's allows, first in its inline policy (`rl-operator.json.tftpl` has no statement of its own); the role is new, the operator roles of Briefs 3 and 4 stay with the drills (PLAN.md, S2) |
+| `rl-operator-brief8` | `rl-operator` | appended after `rl-operator-agent`: explicit Deny statements only (Brief 8, PLAN.md Phase 1 step 3), on `document/rl-runbook`, every association, the state machine `rl-approval` (its versions and aliases included) and its executions (redrive included), the task results and the audit bucket. A deny wins over any allow, so a later widening of the role cannot reach them. A port of `rl-operator` from `project47` keeps this part. |
 
 `rl-agent-stack` is the one exception to "one inline policy per role, no managed policy". IAM counts
 all inline policies of a role against one limit of 10,240 characters; `rl-apply` with the agent
