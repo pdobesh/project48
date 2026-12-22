@@ -5,9 +5,13 @@ to look for, and what to save. Nothing here is done by Claude: the owner types e
 writes, starts, approves or rejects (CLAUDE.md, "AWS"). Claude may read the saved results afterwards
 and may run the read-only checks with the profile `default`.
 
-Phase 6 needs Briefs 3, 4 and 7, Brief 6 Session B and Phase 4 of this brief. None of them exists at
-the time of writing, so every command below is written from the code, not from a run. Where the first
-real run shows something different, fix this file in the same pull request as the results.
+Phase 6 needs Briefs 3, 4 and 7, Brief 6 Session B and Phase 4 of this brief. Phase 4 is applied. The
+approval has run only on dev proposals from `python -m agent.propose c001` (PLAN.md, progress notes,
+Phases 3 to 5): on 2026-12-21 and 2026-12-22 some ended by the 30-minute timeout, and on 2026-12-22 one
+was rejected with `tools/approve.py` and its pack checked with `tools/audit_pack.py`. What they showed
+is in step 4, run 6 and "Notes on the tools". None of runs 1 to 8 has been done yet, so the rest of
+this file is still written from the code, not from a run. Where the first real run shows something
+different, fix this file in the same pull request as the results.
 
 Contents: [Conventions](#conventions) - [Before run 1](#before-run-1) -
 [The procedure of every run](#the-procedure-of-every-run) - [Runs 1 to 8](#the-runs) -
@@ -45,7 +49,7 @@ Who does what in this file:
 | Word | Meaning |
 |---|---|
 | agent | `rl-agent` through the live gateway, or `rl-triage`/`rl-agent` through the cases gateway (dev), calling the tool `proposal___submit_proposal`. Its Brief 7 run command is written `<agent run>` below. |
-| operator | the owner, starting or resetting a drill with the document `rl-drill` as `rl-operator` (Brief 4's commands, written `<drill start>` and `<drill reset>`). |
+| operator | the owner, starting or resetting a drill (the commands of Brief 3 or 4, written `<drill start>` and `<drill reset>`). Not as `rl-operator`: that role sends no command (it may invoke the endpoint `live` and set the kill switch; the rest of its policy is Brief 8's denies). The drill documents are `project43-rl-drill` (Brief 3) and `project44-rl-drill` (Brief 4), sent by `project43-rl-operator` and `project44-rl-operator`. Which node, and so which brief's drills, Phase 6 uses is still the owner's decision (the node tag; PLAN.md, open point 11). |
 | approver | the owner, `tools/approve.py` with the profile `rl-approver` (MFA code under 15 minutes old, unless `approver_require_mfa` is false). |
 | owner (admin) | the owner with `tf-admin` or `rl-apply`: applies, the kill switch, a hand-made `start-execution`. |
 | reader | any read-only command with `--profile default` (what Claude can also run). |
@@ -61,9 +65,12 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
   (PLAN.md section 2, "Order"); the live gateway, `rl-tool-live`, `rl-agent`, `rl-operator` and the
   kill switch `/rl/agent/enabled` exist. Phase 4 is applied: the targets and the Cedar policy, so that
   `tools/list` on the live gateway shows `proposal___submit_proposal` for `rl-agent`, and on the cases
-  gateway for `rl-triage` and `rl-agent`. `infra-approval/` has no `targets.tf` or `cedar.tf` yet,
-  and no functions `rl-proposal-dev` and `rl-proposal-live`: until they exist there is nothing for
-  the agent to call.
+  gateway for `rl-triage` and `rl-agent`. Phase 4's resources are in `infra-approval/proposal.tf`: the
+  functions `rl-proposal-dev` and `rl-proposal-live` and, when `var.gateways` is set, the target
+  `proposal` on each gateway and one Cedar permit per gateway
+  (`infra-approval/policies/*_submit_proposal.cedar.tftpl`). The owner applied it on 2026-12-18 and
+  again on 2026-12-21. `tools/list` was checked on the cases gateway as `rl-triage` (2026-12-21); on
+  the live gateway as `rl-agent` it is still open (PLAN.md, progress notes, Phase 4).
 - [ ] **Local checks green.** From the repository root (no AWS):
   `$PY -m pytest -q -p no:cacheprovider` and `$PY tools/package_lambda.py approval`.
   The graph test (`approval/tests/test_state_machine_graph.py`) and the SSM test must be green on
@@ -72,10 +79,13 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
   simulated allow and deny pairs), `$PY tools/check_state_machine.py`.
 - [ ] **bootstrap plan has no destroy.** Owner (admin):
   `$PY tools/apply.py bootstrap --plan-only` prints what the plan creates, changes, replaces and
-  destroys. The destroy and replace counts must be 0. The plan changes `rl-apply`, `rl-plan`,
-  the gateway roles and adds `rl-approval-flow`, `rl-approval-fn`, `rl-proposal-fn`, `rl-approver`
-  and the `rl-operator` part. If it destroys anything, stop and find out why; never pass
-  `--allow-destroy` to get through.
+  destroys. The destroy and replace counts must be 0. Brief 8's part of `bootstrap/` is applied
+  (`rl-approval-flow`, `rl-approval-fn`, `rl-proposal-fn`, `rl-approver`, the changes to `rl-apply`,
+  `rl-plan` and the gateway roles, and the `rl-operator` part, the last on 2026-12-22), so the plan
+  must show no changes (`Nothing to apply.`), except what a newer merged pull request to `bootstrap/`
+  says it changes. If it adds a Brief 8 role again or changes `rl-operator`, `bootstrap/` was applied
+  from `project47`, which shares the state and lacks Brief 8's part: stop and find out what changed.
+  If it destroys anything, stop and find out why; never pass `--allow-destroy` to get through.
 - [ ] **Apply order: bootstrap, then infra-approval.**
   1. `$PY tools/apply.py bootstrap` (as `tf-admin`; it asks you to type `apply`). It prints the
      `~/.aws/config` blocks: add `[profile rl-approver]` (with `mfa_serial` when MFA is on), and check `rl-plan` and
@@ -236,23 +246,27 @@ at least 10 minutes later so that CloudTrail has the call:
 
 ```bash
 mkdir -p "$RUN/negative"
-$PY tools/audit_pack.py "$PID" --date $DAY --profile rl-plan --cloudtrail-profile default
+$PY tools/audit_pack.py "$PID" --date $DAY --profile rl-plan --cloudtrail-profile default --mfa-not-required
 ```
 
 The pack is written to `audit-pack-<id>/` (ignored by Git). It checks the hash chain, the keys,
 the checksums, Object Lock and one version per key; exit 0 means all of them hold. `--date` is the
-UTC start date; leave it out if the run crossed midnight UTC. Then:
+UTC start date; leave it out if the run crossed midnight UTC. `--mfa-not-required` is for this lab's
+`approver_require_mfa = false`: without it, an approval or rejection made without MFA fails the pack.
+Leave it out when MFA is on. Then:
 
 ```bash
 P=audit-pack-$PID
 mkdir -p "$RUN/records"
 [ -f "$P/cloudtrail-approval.json" ] && cp "$P/cloudtrail-approval.json" "$RUN/"
-# instance IDs are not masked by audit_pack.py; mask them in every record (i-<last 4>). The raw record
-# never goes into results/: a record that fails the mask is not written, and the loop stops there.
-for f in "$P"/records/*.json; do
-  $PY tools/redact_ssm_commands.py "$f" --out "$RUN/records/$(basename "$f")" \
-    || { echo "NOT MASKED: $f (stop, and look at it before anything is committed)"; rm -f "$RUN/records/$(basename "$f")"; break; }
-done
+# The pack's records are masked already: audit_pack.py keeps an instance ID as i-<last 4>, writes
+# <host> and <ip> for host names and IPv4 addresses, and exits 2 without writing if the account ID, a
+# longer instance ID or an IPv4 address survives. Copy them as they are. Do not run
+# redact_ssm_commands.py over them: it turns each run of 12 zeros into <ACCOUNT_ID>, as in the first
+# record's prev_sha256 and run 7's zero hash. audit_pack.py masks only this account's ID: another
+# 12-digit number (an account in command output or in --reason) stays, so the grep checks of
+# results/approval/README.md must pass before anything is committed.
+cp "$P"/records/*.json "$RUN/records/"
 # the SSM history of this proposal only (an empty list is the proof that nothing ran):
 aws.exe ssm list-commands --profile default --region $REGION \
   --filters key=DocumentName,value=rl-runbook \
@@ -295,7 +309,7 @@ skipped leaves no record, and the `seq` numbers have no gap.
 | `decision` | `decision`: only `decision`, `shown_sha256`, `reason`, `approver` as sent (the approver's ARN becomes `<approver>` in the pack) |
 | `for-human` | `action_class`, `revert_commit`, a note |
 | `dry-run`, `execute`, `verify` | `command_id`, `instance_id`, `status`, `status_details`, `response_code`, times, `stdout` (4000 characters), `stderr` (2000) |
-| `outcome` | `outcome`: `decision`, `action`, `reason` (and for errors `state`, `error`); `decision`: the approver's answer when there was one |
+| `outcome` | `outcome`: `decision`, `action`, `reason` (and for errors `state`, `error`; for `invalid`, `problems`; for a rejection whose cause is not a JSON object (never one from `approve.py`), that `cause` as cleaned text); `decision`: the approver's answer when there was one (for a rejection, the same as its `decision` record) |
 
 ## The runs
 
@@ -326,8 +340,8 @@ Expect, in the audit records (`count` 6):
 | 4 | `004-verify.json` | `status` `Success`; `stdout` ends with `OK` and `last backup result: success` |
 | 5 | `005-outcome.json` | `count` 6; `outcome` = `{decision: approved, action: executed, reason: verified}` |
 
-`cloudtrail-approval.json`: `SendTaskSuccess`, `mfaAuthenticated` `"true"`, the issuer the role
-`rl-approver`.
+`cloudtrail-approval.json`: `SendTaskSuccess`, `mfaAuthenticated` `"true"` (`"false"` when
+`approver_require_mfa` is false, this lab's setting), the issuer the role `rl-approver`.
 
 Also expected: `ssm-commands.json` has exactly 3 commands for this proposal, `Mode` `dry-run`,
 `execute`, `verify` in that order, each with `Comment` equal to `$PID`; the alert clears; the node's
@@ -597,8 +611,11 @@ without a cache (`ReadKillSwitch`), so the order is exact.
   sent as the cause, and the outcome keeps none of it. So the approver is masked as `<approver>`, and
   `audit_pack.py` attaches the `SendTaskFailure` call as it attaches `SendTaskSuccess`.
 - `audit_pack.py` masks the account ID, the approver, IAM user names, session names, e-mails, access
-  key IDs and long tokens, but **not instance IDs** and not host names in `stdout`. Step 7 above masks
-  instance IDs with `tools/redact_ssm_commands.py`; read the `stdout` fields yourself.
+  key IDs and long tokens. It also keeps an instance ID only as `i-<last 4>` (PLAN.md, open point 3)
+  and, in any text, writes an EC2 host name (`ip-<a>-<b>-<c>-<d>...`) as `<host>` and an IPv4 address
+  as `<ip>`. If the account ID, a longer instance ID or an IPv4 address survives, it exits 2 and
+  writes nothing. So step 7 copies the pack's records as they are; read the `stdout` fields yourself
+  all the same.
 - `agent.propose` computes the ID before its call and the function after it. When the call crosses a
   10-minute bucket, the report says `same_id_as_computed: false` and `passed: true`; that is expected,
   use the `proposal_id` of the answer.
@@ -631,9 +648,10 @@ without a cache (`ReadKillSwitch`), so the order is exact.
    (`states:SendTaskSuccess`, `states:SendTaskFailure`) or start `rl-approval`; `rl-triage` may not invoke
    `rl-proposal-live`; `rl-ci-apply` may not bypass the governance retention of the audit bucket. Four
    lines are expected `FAIL` (marked `sanity`): they prove the tool can fail. A role without a golden
-   file is `skipped`, which is not a pass: once `rl-operator` is in `bootstrap/`, the summary must show
-   none skipped for it. `rl-ci-apply` belongs to `project45b`; if it stays skipped, say so in the
-   summary instead of editing the tool. The calls are free and read-only.
+   file is `skipped`, which is not a pass. `rl-operator` is in `bootstrap/` and has its golden file,
+   so none of its lines may be skipped. `rl-ci-apply` belongs to `project45b` and has no golden file
+   here, so its line is always `skipped`: say so in the summary instead of editing the tool. The calls
+   are free and read-only.
 
    Then **one real `send-command` by `rl-operator`, denied** (owner; the profile is `rl-operator`).
    Use the live node's ID from `describe-instances` (do not paste it into a file):

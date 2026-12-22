@@ -29,7 +29,7 @@ Three independent controls keep it that way:
 
 | Control | What it stops | Where it is checked |
 |---|---|---|
-| IAM | The agent, the triage role and the function roles cannot send a command or answer a task token. Only `rl-approval-flow` may send `rl-runbook`, only to instances tagged `Project`. | `bootstrap/tests/roles.tftest.hcl` and the golden files, on every pull request |
+| IAM | The agent, the triage role and the Brief 8 function roles (`rl-approval-fn`, `rl-proposal-fn`) cannot send a command or answer a task token. Brief 6's live tool role `rl-tool-live` sends only the document `rl-evidence`. Only `rl-approval-flow` may send `rl-runbook`, only to instances tagged `Project`. | `bootstrap/tests/roles.tftest.hcl` and the golden files, on every pull request |
 | The workflow's shape | `SendExecute` is reachable only through every gate listed below. | `approval/tests/test_state_machine_graph.py`, with 26 mutations that must fail |
 | The document | No parameter accepts free text. The state machine pins the document's hash. | `approval/tests/test_ssm_documents.py`, `shellcheck`, `tools/check_ssm_docs.py` on the deployed copy |
 
@@ -64,12 +64,21 @@ How a request can end, as the outcome record names it:
 |---|---|
 | rejected, timeout, invalid, not_approved | none |
 | hash_mismatch, agent_disabled, unknown_action_class, no_target, dry_run_failed | none |
+| propose_pr | recorded for a human |
 | origin_not_live | dry run only |
 | execute_failed | executed with an error |
 | verified, verify_failed | executed |
+| error, in `SendExecute`, `GetExecute` or `RecordExecute` | unknown: the node may have changed |
+| error, in `SendVerify`, `GetVerify` or `RecordVerify` | executed |
+| error, in any other state | none |
 
-The Step Functions execution status is `SUCCEEDED` on every path, a rejection and a timeout
-included. The outcome record is the proof of how a request ended, not the execution status.
+An `error` outcome also names the state that failed and the error.
+
+The Step Functions execution status is `SUCCEEDED` on every path that writes an outcome, a
+rejection and a timeout included. The outcome record is the proof of how a request ended, not the
+execution status. Any other status (`FAILED`, `TIMED_OUT`, `ABORTED`) means the workflow itself broke
+or was stopped, and there may be no outcome record: `RecordOutcome` has retries but no `Catch`, and
+the execution has a two-hour limit (`TimeoutSeconds` 7200).
 
 ## What the approver sees
 
@@ -134,7 +143,9 @@ repository.
   request already waiting ends as `agent_disabled` even after an approval, because the workflow
   reads the switch again after the decision.
 - **Doing nothing:** a request nobody answers ends as `timeout` with no action. An approval sent
-  after that is refused (`TaskTimedOut`).
+  after that is refused by `tools/approve.py` ("the proposal does not wait for a decision (status
+  DONE)"): writing the outcome removed the task token. Step Functions itself refuses it
+  (`TaskTimedOut`) only in the second or so between the timeout and the outcome.
 - **Rejecting:** `reject` ends the request at once, with no action.
 
 ## The audit record
@@ -178,9 +189,12 @@ reason, the account ID. This is accepted. Reading changes nothing, and none of t
 depends on the records being secret. Raw records are never copied into a tracked file. Only a
 reviewed pack goes to `results/approval/` (CLAUDE.md, "Never commit").
 
-**Who can still change the record:** `rl-apply`, which can bypass governance retention and delete,
-and the account administrator, who can also change the bucket policy. Versioning and the hash chain
-make a change visible. They do not make it impossible. In a company the next steps would be:
+**Who can still change the record:** `rl-apply`, which can bypass governance retention, delete and
+change the bucket policy. The bucket policy refuses these to every other principal, the account
+administrator included. The administrator can still do them by assuming `rl-apply`, or as the root
+user: S3 lets the root user of the bucket's account change a bucket policy even when that policy
+denies it (S3 API reference, `PutBucketPolicy`). Versioning and the hash chain make a change
+visible. They do not make it impossible. In a company the next steps would be:
 
 - compliance mode;
 - a separate log account;

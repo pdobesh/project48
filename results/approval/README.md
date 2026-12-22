@@ -16,7 +16,8 @@ is.
 | The approver (the `approver` field of the decision record, the assumed-role ARN) | `<approver>`, for an approval and a rejection alike (a rejection's decision record holds what `approve.py` sent as the cause); in a `cause` text that is still in an outcome the ARN keeps the role name `rl-approver` and the session name becomes `<session>` | `audit_pack.py`; read any `cause` yourself |
 | The approver's IAM user name, any IAM user name | `<user>` (and never written in free text) | `audit_pack.py`; the owner checks by hand (below) |
 | A role session name | `<session>` | `audit_pack.py` |
-| An instance ID | `i-<last 4 characters>`, for example `i-def0` | `tools/redact_ssm_commands.py` (not done by `audit_pack.py`) |
+| An instance ID | `i-<last 4 characters>`, for example `i-def0` | `tools/audit_pack.py` and `tools/redact_ssm_commands.py`; both fail if a longer one survives |
+| An EC2 host name (`ip-<a>-<b>-<c>-<d>...`) and an IPv4 address, in any text (the `stdout` of the SSM steps) | `<host>`, `<ip>` | `audit_pack.py` (`redact_ssm_commands.py` uses the same rules); both fail if an IPv4 address survives |
 | A Step Functions task token | not present at all | the pack never holds one; if a long base64 string (starts `AAAA`) shows up anywhere, delete it |
 | Command output of `list-commands` / `list-command-invocations` | dropped (`<dropped>`) | `tools/redact_ssm_commands.py` |
 | E-mail addresses, access key IDs (`AKIA...`, `ASIA...`), runs of 100 or more token characters | `<email>`, `<access-key-id>`, `<long-token>` | `audit_pack.py` |

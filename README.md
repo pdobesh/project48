@@ -11,7 +11,7 @@ up to B3 and `project47` at `016726a` (the agent code `agent/`, the root `infra-
 roles in `bootstrap/`) are brought over, so that `bootstrap/` does not destroy the roles of Brief 7
 that share its state (PLAN.md, section 2).
 
-Status (2026-12-16): everything that needs no AWS is written, with tests:
+Status (2026-12-22): everything that needs no AWS is written, with tests:
 - the roles in `bootstrap/`;
 - the runbook document and its parameter test;
 - the workflow definition and its graph test;
@@ -23,9 +23,12 @@ Status (2026-12-16): everything that needs no AWS is written, with tests:
 - [docs/oversight.md](docs/oversight.md) and
   [ADR 0008](docs/adr/0008-approval-workflow.md).
 
-Nothing is applied yet. The gateway targets and the Cedar permits of Phase 4 are code and tests
-(`infra-approval/proposal.tf`); they are attached only when the owner passes the gateway IDs in
-`var.gateways`. Still open: the apply and the runs (Phase 6, after Briefs 3, 4 and 7).
+The owner has applied `infra-approval/` (first on 2026-12-18) and `bootstrap/` (last on 2026-12-22,
+the Brief 8 denies of `rl-operator`). The checkpoints of Phases 1 and 3 are met against
+AWS, and that of Phase 4 on the cases gateway. On 2026-12-22 a `dev` proposal was rejected with
+`tools/approve.py` and another one timed out. Each ended in "no action", with its audit records.
+Still open: `tools/list` on the live gateway as `rl-agent`, and the runs of Phase 6 (after Briefs 3, 4
+and 7). The progress notes at the top of [PLAN.md](PLAN.md) have the details.
 
 **One person holds every role here.** The owner proposes (through the agent), deploys and approves.
 The separation of roles is shown, not practised. By default MFA on `rl-approver` keeps the approval a human
@@ -78,8 +81,10 @@ python tools/approve.py reject <proposal id> --reason "<why>"
 An approval with a `--shown` that is not the hash of what the workflow rendered executes nothing. A
 `dev` proposal never gets past its dry run. A timeout, a rejection, an error or a disabled kill switch
 ends in "no action", with an audit record that says which. The Step Functions execution status is
-`SUCCEEDED` on every path, a rejection and a timeout included: the outcome record, not the execution
-status, says how a request ended (`tools/audit_pack.py` checks it).
+`SUCCEEDED` on every path that writes an outcome, a rejection and a timeout included: the outcome
+record, not the execution status, says how a request ended (`tools/audit_pack.py` checks it). Any
+other status means the workflow itself broke or was stopped, for example `RecordOutcome` failed after
+its retries or the execution passed its two-hour limit, and there may be no outcome record.
 
 ## From Briefs 5 to 7
 
@@ -88,7 +93,7 @@ status, says how a request ended (`tools/audit_pack.py` checks it).
 | `bootstrap/` | Every IAM role of the brief, applied by the owner as the admin identity |
 | `bootstrap/policies/` | One policy template per role, and why each pattern is what it is |
 | `bootstrap/tests/` | Mocked-provider tests and the golden file of every role |
-| `infra/` | The lab's resources, applied by the owner as `rl-apply`: the evidence and artifacts buckets (golden files in `infra/tests/golden/`) and the cases gateway (`gateways.tf`) |
+| `infra/` | The lab's resources: the evidence and artifacts buckets (golden files in `infra/tests/golden/`) and the cases gateway (`gateways.tf`). Its state lives under `project47/`; it is applied from there, never from this repository |
 | `infra/modules/tool-gateway/` | One gateway (`AWS_IAM`, MCP), its Lambda target, the function and its log group; used once per gateway |
 | `gateway/` | The tool schema (`tools.schema.json`), the tool functions (`functions/`), stand-in alert rules and runbooks, and their tests |
 | `rl_common/` | Shared by the tool functions, the agent and the evaluation: proposal schema 2, redaction, the policy table, evidence IDs, tool error bodies |
@@ -100,21 +105,27 @@ status, says how a request ended (`tools/audit_pack.py` checks it).
 | `recordings/v1/`, `results/agent/v1/` | The Brief 5 live run: recordings as recorded, results migrated to schema 2 |
 | `tools/` | `apply.py`, `probe_ai.py` and `upload_evidence.py` (owner), `update_golden.py`, `check_golden.py`, `check_state_machine.py`, `migrate_v2.py`, `build_runbook_map.py`, `package_lambda.py` |
 | `docs/adr/` | Architecture decisions |
-| `.github/workflows/` | `terraform.yml` and `python.yml`; neither has AWS access |
+| `.github/workflows/` | `terraform.yml`, `python.yml`, `agent.yml` and `package.yml` (reusable: the agent zip), besides `checks.yml` above; none has AWS access: no `id-token: write`, no secret (`tools/check_workflows.py`) |
 
 ## Roles so far
 
 | Role | Who assumes it | May do |
 |---|---|---|
 | `rl-plan` | the owner's read-only user | read what `bootstrap/`, `infra/` and `infra-approval/` manage, read their state; read the audit records under `audit/` (for `tools/audit_pack.py`) |
-| `rl-apply` | the owner's admin user | create and change the lab's buckets, Lambda functions, gateways, policy engine, policies, log deliveries, kill switch; `iam:PassRole` on `role/rl/*` to Lambda, AgentCore and Step Functions only; Brief 8: the state machine, the proposal table, the audit bucket (the only role that may bypass its lock), `rl-runbook` |
+| `rl-apply` | the owner's admin user | create and change the lab's buckets, Lambda functions, gateways, policy engine, policies, log deliveries, kill switch; Brief 8: the state machine, the proposal table, the audit bucket (the only role that may bypass its lock), `rl-runbook`. IAM writes: `iam:PassRole` on `role/rl/*` to Lambda, AgentCore and Step Functions, and `iam:CreateServiceLinkedRole` for `AWSServiceRoleForBedrockAgentCoreRuntimeIdentity` only (`iam:AWSServiceName` = `runtime-identity.bedrock-agentcore.amazonaws.com`, in the managed policy `rl-agent-stack`); nothing else |
 | `rl-triage` | the owner's read-only user | invoke Nova Lite; invoke the cases gateway, nothing else |
+| `rl-operator` | the owner's admin user | invoke the agent's endpoint `live` (never `DEFAULT`) and stop its sessions; read and set the kill switch. Explicit denies (Brief 8): run or change `rl-runbook`, change any association, start, stop, redrive or change `rl-approval`, send a task result, write to or delete from the audit bucket, change its lock or its policy, bypass its lock, delete it |
 | `rl-tool-cases` | Lambda | read `cases/*` in the evidence bucket |
 | `rl-gateway-cases` | AgentCore, for its own gateway only | invoke `rl-tool-cases` and `rl-proposal-dev`, ask the policy engine |
 | `rl-approval-flow` | Step Functions, for `rl-approval` only | invoke the four workflow functions; send `rl-runbook`, and nothing else, to instances tagged `Project`; read the command result |
-| `rl-approval-fn` | Lambda (`rl-approval-*`) | write the proposal table, write audit records under `audit/`, read evidence and the kill switch, find the lab instance |
+| `rl-approval-fn` | Lambda (`rl-approval-*`) | write the proposal table, write and read audit records under `audit/`, publish to the topic `rl-approval-waiting` (the optional e-mail), read evidence and the kill switch, find the lab instance |
 | `rl-proposal-fn` | Lambda (`rl-proposal-*`) | start and count `rl-approval` executions, read evidence and the kill switch |
 | `rl-approver` | the owner's approval user; by default with an MFA code younger than 15 minutes (`approver_require_mfa`) | `SendTaskSuccess` and `SendTaskFailure` (on `"*"`: they have no resource type), read proposals and evidence |
+| `rl-tool-live` | Lambda | read the kill switch; send `rl-evidence` to instances tagged `Project` and read the result; store results under `live/` in the evidence bucket |
+| `rl-gateway-live` | AgentCore, for its own gateway only | invoke `rl-tool-live` and `rl-proposal-live`, ask the policy engine |
+| `rl-agent` | AgentCore Runtime, for runtimes `rl_agent-*` only | invoke Nova Lite; invoke both gateways; read its zip; its own log groups, traces and metrics (namespace `bedrock-agentcore`) |
+| `rl-ci-agent-plan` | GitHub Actions of `project47` only (OIDC): pull requests of the workflow `terraform`, and `main` | plan `infra-agent/`: read its state, take its lock, upload plan files, the agent reads of `rl-plan`. Explicit denies: anything but reads on the CI roles, `rl-agent-stack`, the OIDC provider and the other state keys; the governance bypass |
+| `rl-ci-agent-deploy` | GitHub Actions of `project47` only (OIDC), environment `prod` on `main` | apply `infra-agent/` (`rl-agent-stack`), pass `rl-agent` to AgentCore, read and delete plan files; the same denies |
 
 ## Checks without AWS (CI and local)
 
@@ -139,8 +150,10 @@ python tools/migrate_v2.py --check # nothing left on proposal schema 1
 
 ## Stand-ins
 
-Briefs 1 to 4 were not done, so some inputs of this brief are stand-ins (PLAN.md, decisions X1 to
-X3). Each is replaced by swapping files, not code.
+Briefs 1 to 4 were not done when Brief 6 was written, so some of its inputs are stand-ins (Brief 6
+PLAN.md, decisions X1 to X3, in `project46`). Each is replaced by swapping files, not code. Briefs 3
+and 4 have been done since (`project43`, `project44`), with their own names and tags
+(`Project = project43` or `project44`); PLAN.md, open point 11, has the differences.
 
 | Stand-in | Replaced by | Where |
 |---|---|---|
@@ -171,10 +184,15 @@ $env:RL_CASES_GATEWAY_URL = "<gateway_url>"
 
 ```powershell
 python tools/probe_ai.py --profile tf-admin   # Phase A1, before the first apply; account ID masked in the output
-python tools/apply.py bootstrap    # as tf-admin; prints the ~/.aws/config blocks afterwards
-python tools/apply.py infra        # as rl-apply (from Phase A3 on); builds the Lambda zips first
+python tools/apply.py bootstrap        # as tf-admin; prints the ~/.aws/config blocks afterwards
+python tools/apply.py infra-approval   # as rl-apply; builds the approval and proposal zips first
 python tools/upload_evidence.py --all   # as rl-apply, after the A3 apply
 ```
 
-`apply.py` applies only a clean checkout of `origin/main`, refuses a plan that destroys or replaces
-anything unless `--allow-destroy` is given, and asks you to type `apply`.
+`infra-approval/` is this brief's own root. `bootstrap/` shares its state with `project47`: it is
+applied from here only for the roles of Brief 8, and its plan must destroy nothing. `infra/` and
+`infra-agent/` are never applied from here; their states live under `project47/`.
+
+`apply.py` applies only `main` when it is clean and equal to `origin/main`; `--skip-git-check`
+overrides this check and prints a warning. It refuses a plan that destroys or replaces anything unless
+`--allow-destroy` is given, and asks you to type `apply`.

@@ -8,7 +8,7 @@ Status: Session A started 2026-12-16 (owner's go-ahead). The tree is a copy of `
 `ba1c969` (= `project46` at `6a35da8`) with a fresh history, as `project47` started from
 `project46`. Brief 7 work still lands in `project47` until that brief ends; it is brought over in
 one pull request (section 2, "Order"). Working folder: `C:\pokusy\project48`.
-Repository: not created yet. Planned: `pdobesh/project48`, **public**, same rules as `project45`.
+Repository: `pdobesh/project48`, **public**, same rules as `project45`.
 Brief: version 2 (replaces the version of 13 December).
 
 Progress (2026-12-16; repository created and protected by `main-protection`; nothing applied).
@@ -32,7 +32,8 @@ Written with tests, without AWS:
 - Phase 2: `rl-runbook`, `approval/ssm_rules.py`, `approval/tests/test_ssm_documents.py` (8 broken
   fixtures), `shellcheck` clean, `tools/check_ssm_docs.py` for the deployed copy.
 - Phase 3: the definition (45 states), the graph test (26 mutations, all found), the four
-  functions, `rl_common` additions, `infra-approval/` with 9 mocked `terraform test` runs.
+  functions, `rl_common` additions, `infra-approval/` with 9 mocked `terraform test` runs (15 since
+  2026-12-17, with the runs for the e-mail and for Phase 4).
   Checkpoint against AWS (2026-12-21, run by the owner, checked read-only): a hand-made put to the
   audit bucket as the account administrator is refused by the bucket policy; a delete of a record's
   version as the administrator is refused by the bucket policy; the same delete as `rl-apply`, the one
@@ -58,7 +59,9 @@ Written with tests, without AWS:
   duplicate added no execution, table item or audit record; the item has `origin = dev` and status
   `WAITING`, the execution waits for a decision, and `000-received.json` is in the audit bucket.
   Nobody decided; the executions end by the 30-minute timeout. Open: `tools/list` on the live
-  gateway as `rl-agent` (the runtime is not deployed yet, Phase 6).
+  gateway as `rl-agent`, and a live proposal from the agent. The runtime `rl_agent` exists (endpoint
+  `live` at version 2, READY, checked 2026-12-22), but the agent does not call
+  `proposal___submit_proposal` yet (the comment above `OPTIONAL_TOOLS` in `agent/mcp_client.py`).
 - Phase 5: `tools/approve.py` with tests (same hash as the workflow; markers for ESC, CR, bidi).
   First live use (2026-12-22, run by the owner, checked read-only): `list`, `show` and `reject` as
   `rl-approver` on a dev proposal from `python -m agent.propose c001`. The rejection left
@@ -126,7 +129,8 @@ Open points found while preparing it (each from reading the code; check before r
     `Project = aws-reliability-lab`; Brief 3's operator policy uses `ssm:UpdateDocument*` and `NotResource`,
     which this tree's rules refuse; `rl-sync` stays allowed through Brief 3's statements; the pending
     test asserts loosen five asserts to `Effect == "Allow"`; verify the resource type of
-    `ssm:UpdateAssociation` with the simulator. Details: `bootstrap/policies/pending/README.md`.
+    `ssm:UpdateAssociation` with the simulator. Details were in `bootstrap/policies/pending/README.md`,
+    removed on 2026-12-22 (the note below; the part is described in `bootstrap/policies/README.md`).
     *Done (2026-12-22): no takeover. `rl-operator` is Brief 7's own narrow role (it invokes the endpoint
     `live` and sets the kill switch); the operator roles of Briefs 3 and 4 stay with the drills. Only the
     part's deny statements came over, as `bootstrap/policies/parts/rl-operator-brief8.json.tftpl`:
@@ -139,7 +143,10 @@ Open points found while preparing it (each from reading the code; check before r
     (four older asserts now count Allow statements only) and by 66 simulator cases in
     `tools/check_golden.py`, half of them with an allow far too wide on purpose. An apply of
     `bootstrap/` from `project47` (shared state) would drop the part again: its plan must not change
-    `rl-operator`. Still open: who starts the drills in Phase 6, since `docs/runs.md` names `rl-operator`.*
+    `rl-operator`. Still open: who starts the drills in Phase 6, and on which node. `docs/runs.md` no
+    longer names `rl-operator` (2026-12-22): the drills are sent by `project43-rl-operator` or
+    `project44-rl-operator`, to nodes tagged `Project = project43` or `project44`, while the workflow
+    and `rl-tool-live` look for `Project = aws-reliability-lab`.*
 12. The drill and agent commands of Briefs 3, 4 and 7 are placeholders in the run book (`<drill start>`,
     `<drill reset>`, `<agent run>`).
 
@@ -206,9 +213,9 @@ test) and the code without AWS. No approval happens in GitHub, and the AI assist
 |---|---|---|
 | Brief 6, `rl_common/` | `schema.py` (schema 2), `policy.py` (`ALLOWED`, `MIN_CONFIDENCE`, `apply()`), `evidence.py` (`prepare()`, `evidence_id()`), `redact.py`; standard library only at module level | done |
 | Brief 6, `bootstrap/` | role templates, golden files, `tests/roles.tftest.hcl` rules (no wildcard actions, `"*"` only for listed actions with `aws:RequestedRegion`, `s3:ResourceAccount` on every S3 statement), `tools/update_golden.py`, `tools/check_golden.py` | done |
-| Brief 6, `infra/` | evidence bucket and its key layout; the cases gateway; Session B: the live gateway, the policy engine, the kill switch | cases done, live open |
+| Brief 6, `infra/` | evidence bucket and its key layout; the cases gateway; Session B: the live gateway, the policy engine, the kill switch | done (state under `project47/`): `rl-tools-cases` and `rl-tools-live` READY, the policy engine `rl_tools` ACTIVE, the kill switch `/rl/agent/enabled` present (checked 2026-12-22) |
 | Brief 6, tools | `tools/package_lambda.py` (reproducible zip, standard-library check), `tools/apply.py` (owner's apply) | done |
-| Brief 7 | `rl-agent` on the live gateway; `rl-operator` taken over into `bootstrap/` | open |
+| Brief 7 | `rl-agent` on the live gateway; `rl-operator` in `bootstrap/` | `rl-operator`: done, with no takeover (open point 11): Brief 7's own role, in `bootstrap/` since the port of 2026-12-21, with Brief 8's Deny part since 2026-12-22. `rl-agent`: the runtime `rl_agent` exists, endpoint `live` at version 2 (READY, checked 2026-12-22). Open: a live proposal, because the agent does not call `proposal___submit_proposal` yet (`agent/mcp_client.py`, the comment above `OPTIONAL_TOOLS`) |
 | Briefs 3–4 | node with tag `Project = aws-reliability-lab`, `rl-backup.timer` and `rl-backup.service`, the drills "deleted file held open" and `silent-stop`, documents `rl-drill` and `rl-evidence` | open |
 
 **Order.** Phases 1–3 and 5 need none of the open items and start now. Phase 4 needs Brief 6
@@ -285,7 +292,7 @@ follow-up pull request takes `4da20da` over: `state_prefix = project47`, the tag
 | W2 | Timeout | Variable `approval_timeout_seconds`, default 1800, validation 60–3600. Never from the proposal. | An agent must not choose how long a human has. |
 | W3 | Decision data | `WaitForDecision` assigns its result to `$decision`. `$record` is assigned only by `Init` and `Validate`; the graph test checks both. | The approver's JSON can never change what gets executed. |
 | W4 | Ways out | `WaitForDecision` catches `Rejected`, `States.Timeout` and `States.ALL`, each to `RecordOutcome` with action `none`. No `Retry` on the wait, none on `SendExecute`. | A timeout must end in "no action", with its own reason. |
-| W5 | Roles | `rl-approval-flow` (trusted by `states.amazonaws.com`, `aws:SourceArn` = this state machine): invoke `function:rl-approval-*`, `ssm:SendCommand` on `document/rl-runbook` and tagged instances, `ssm:GetCommandInvocation`. `rl-approval-fn` (the functions): the table, `s3:PutObject` on `audit/*`, read evidence and kill switch, `ec2:DescribeInstances`. `rl-proposal-fn`: start and list executions of this one state machine, read evidence and kill switch. `rl-approver`: `SendTaskSuccess`, `SendTaskFailure` on `"*"`, read the table, the evidence and the execution. | The brief's role list; functions get their own role so the state machine role stays readable. |
+| W5 | Roles | `rl-approval-flow` (trusted by `states.amazonaws.com`, `aws:SourceArn` = this state machine): invoke `function:rl-approval-*`, `ssm:SendCommand` on `document/rl-runbook` and tagged instances, `ssm:GetCommandInvocation`. `rl-approval-fn` (the functions): the table, `s3:PutObject` on `audit/*`, read evidence and kill switch, `ec2:DescribeInstances`. `rl-proposal-fn`: start and list executions of this one state machine, read evidence and kill switch. `rl-approver`: `SendTaskSuccess`, `SendTaskFailure` on `"*"`, read the table, the evidence and the execution. *(2026-12-22: the role has no `states:Describe*`, so it does not read the execution; open point 7.)* | The brief's role list; functions get their own role so the state machine role stays readable. |
 | W6 | SSM loop | Per mode: `Send<Mode>` → `Wait<Mode>` 5 s → `Get<Mode>` (retry while the invocation does not exist yet) → `<Mode>Done?` (`Pending`, `InProgress`, `Delayed` → loop, at most 24 rounds) → `Record<Mode>` → `<Mode>Ok?`. | The SDK integration returns when the command is accepted, not when it finishes. |
 | W7 | Functions | `rl-approval-validate`, `rl-approval-register` (stores the task token, status `WAITING`), `rl-approval-check` (hash, kill switch, target), `rl-approval-record` (table and audit record). | Small functions over one shared `rl_common`. |
 | W8 | Decision content | *(added 2026-12-16)* After `RecordDecision`, the choice `Approved?` needs `$decision.decision = 'approved'`; anything else ends as `not_approved`. It is one more cut edge in the graph test. | `SendTaskSuccess` alone is not an approval: a success with `"rejected"` or no decision must not run anything. |
@@ -329,7 +336,7 @@ The AI never does these.
 - [ ] Read the session cost in Billing the next day.
 
 ### After the brief
-- [ ] Remove the lab: wait 7 days and destroy, or destroy as `rl-apply` with `force_destroy = true` (governance bypass). Record which one in the README.
+- [ ] Remove the lab: wait 7 days and destroy, or destroy as `rl-apply` with `audit_force_destroy = true` (governance bypass). Record which one in the README.
 
 ---
 
@@ -339,24 +346,30 @@ The AI never does these.
 .
 ├── .github/workflows/checks.yml       # every PR, no path filter, no AWS
 ├── approval/                          # workflow functions (handlers) and their tests
-│   ├── validate.py  register.py  check.py  record.py  aws.py
-│   └── tests/                         # test_state_machine_graph.py, test_ssm_documents.py, handlers
-├── gateway/functions/proposal/handler.py   # submit_proposal (rl-proposal-dev, rl-proposal-live)
+│   ├── validate.py  register.py  check.py  record.py  aws.py  ssm_rules.py
+│   └── tests/                         # test_state_machine_graph.py, test_ssm_documents.py, handlers,
+│                                      #   test_proposal_policies.py (the Cedar permits)
+├── gateway/functions/proposal/handler.py  tool.json   # submit_proposal (rl-proposal-dev, rl-proposal-live)
 ├── rl_common/
 │   ├── runbook.py                     # P2
 │   ├── sanitize.py  render.py         # A1, A2
 │   ├── proposal.py                    # P3, P6: extra rules and the execution name
+│   ├── evidence_store.py              # P4: find and read the evidence a proposal cites
 │   └── audit.py                       # U3
 ├── bootstrap/policies/                # + rl-approval-flow, rl-approval-fn, rl-proposal-fn, rl-approver;
 │                                      #   rl-apply, rl-plan, rl-gateway-* changed; rl-operator part
 ├── infra-approval/
 │   ├── providers.tf  variables.tf  main.tf  ssm.tf  statemachine.tf  functions.tf  audit.tf  table.tf
-│   ├── targets.tf  cedar.tf           # Phase 4
+│   ├── proposal.tf                    # Phase 4: the two functions, the targets, the Cedar permits
+│   ├── notify.tf  outputs.tf          # the e-mail when a proposal waits; the outputs
 │   ├── ssm/rl-runbook.yaml  statemachine/rl-approval.asl.json  policies/rl-audit.json.tftpl
+│   ├── policies/{cases,live}_submit_proposal.cedar.tftpl
 │   └── tests/approval.tftest.hcl
-├── tools/approve.py  audit_pack.py  check_ssm_docs.py  open_pr.py
+├── agent/propose.py                   # Phase 4 checkpoint: one dev proposal through the cases gateway
+├── tools/approve.py  audit_pack.py  open_pr.py  check_ssm_docs.py  check_state_machine.py
+│         check_negative.py  build_case_index.py  dev_proposal.py  redact_ssm_commands.py
 ├── results/approval/<date>/
-└── docs/oversight.md  docs/adr/0008-approval-workflow.md
+└── docs/oversight.md  docs/runs.md  docs/adr/0008-approval-workflow.md
 ```
 
 ---
@@ -450,7 +463,7 @@ README table and cost; "one person holds every role here: role separation is sho
 2. **What happens when nobody answers?** `WaitForDecision` ends with `States.Timeout`; `RecordOutcome` writes decision `timeout`, action `none`. *(Paste the record of run 5.)*
 3. **Why does the approver send a hash?** It binds the decision to the bytes the approver saw: a swap of the step, the evidence or the record between review and approval, approving the wrong ID, or approving without `show` all end in "no action".
 4. **Why validate again and read the kill switch again?** Each boundary checks for itself: anyone who can start an execution bypasses the function, and up to 30 minutes pass before the decision.
-5. **Who can bypass or edit the audit record?** `rl-apply` (governance bypass, delete) and the account administrator, who can also change the bucket policy. Versioning and the hash chain make a change visible, not impossible. In a company: compliance mode, a separate log account, an organisation trail with log file validation, a two-person rule, an approver who is not the deployer.
+5. **Who can bypass or edit the audit record?** `rl-apply` (governance bypass, delete, the bucket policy); the account administrator only by assuming `rl-apply`, or as the root user, whom S3 lets change a bucket policy that denies it (`docs/oversight.md`). Versioning and the hash chain make a change visible, not impossible. In a company: compliance mode, a separate log account, an organisation trail with log file validation, a two-person rule, an approver who is not the deployer.
 
 ---
 
