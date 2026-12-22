@@ -84,7 +84,10 @@ Open points found while preparing it (each from reading the code; check before r
    has no `ssm:ListCommands` and no `states:DescribeExecution`. The run book reads with `--profile default`.
 8. `approve.py --profile` is a top-level option and goes before the sub-command; the MFA prompt may not
    appear under WSL interop (the run book has a PowerShell fallback).
-9. Files under `results/gateway/` use `<account>`; `CLAUDE.md` says `<ACCOUNT_ID>`.
+9. Files under `results/gateway/` use `<account>`; `CLAUDE.md` says `<ACCOUNT_ID>`. *Decided
+   (2026-12-22, owner): `results/gateway/` keeps `<account>`, the mask of Brief 7's
+   `agent/mcp_client.py` and of every gateway result in `project47`; CLAUDE.md and the security agent
+   say so. Everything else under `results/` uses `<ACCOUNT_ID>`.*
 10. A hand-made `dev` start (run 6, option 2) needs `tf-admin`: the apply role has no `StartExecution`.
 11. `rl-operator` takeover: Brief 3 names the role and documents `${project}-rl-operator`, `-rl-drill`,
     `-rl-evidence` and tags the node `Project = project43`, while this tree expects the plain names and

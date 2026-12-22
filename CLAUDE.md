@@ -36,7 +36,8 @@ This repository is **public**. Every commit on every branch is published and sta
   `infra-agent/agent.auto.tfvars` (only `live_version` and `platform_version`, Brief 7 PLAN.md, T1),
   any `backend.hcl`.
 - An AWS account ID. Templates take it from Terraform (`${account_id}`); tests use `111122223333`;
-  files under `results/` use `<ACCOUNT_ID>`.
+  files under `results/` use `<ACCOUNT_ID>`, except `results/gateway/`, which keeps the `<account>`
+  that Brief 7's `agent/mcp_client.py` writes (as in `project47`).
 - A recording, evidence text, prompt dump, audit record or SSM output that has not gone through
   redaction.
 - The map from case ID to drill goes to Git but **never** to the evidence bucket.

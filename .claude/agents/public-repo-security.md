@@ -69,7 +69,7 @@ Patterns (extended regex, copy them exactly; `|` means alternation):
 - BLOCK, GitHub token: `(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,})`
 - BLOCK, Slack token: `xox[abprs]-[A-Za-z0-9-]{10,}`
 - WARN (BLOCK if it looks like a real value): `(password|passwd|secret|token)\s*[:=]\s*["'][^"'$]{8,}["']`
-- BLOCK, a real AWS account ID: any 12-digit number in an ARN, a bucket name or an `account` field, pattern `[^0-9][0-9]{12}[^0-9]`, other than the allowed examples below. Templates use `${account_id}`, tests use `111122223333`, files under `results/` use `<ACCOUNT_ID>`.
+- BLOCK, a real AWS account ID: any 12-digit number in an ARN, a bucket name or an `account` field, pattern `[^0-9][0-9]{12}[^0-9]`, other than the allowed examples below. Templates use `${account_id}`, tests use `111122223333`, files under `results/` use `<ACCOUNT_ID>` (`results/gateway/` uses `<account>`, written by Brief 7's `agent/mcp_client.py`).
 - WARN, a Step Functions task token in a tracked file: a `taskToken`, `task_token` or `TaskToken` key with a value of 100 or more characters, pattern `(taskToken|task_token|TaskToken)["']?\s*[:=]\s*["']?[A-Za-z0-9+/=_-]{100,}`. A token is not a secret here (PLAN.md), but publishing one serves nothing and a live one can be redeemed by anyone holding `SendTaskSuccess`.
 - WARN, the approver's or another person's identity in `results/`: an IAM user ARN or name other than the placeholders `<approver>` and `<operator>`.
 
