@@ -82,19 +82,27 @@ run "statements_follow_the_wildcard_rules" {
     error_message = "No action may contain a wildcard, not even in a Deny."
   }
 
+  # Deny statements: the CI roles (no condition, never on "*"), and Brief 8's part of rl-operator
+  # (Action and Resource; a condition only on "*", where the next asserts require the region).
   assert {
     condition = alltrue(flatten([
       for role, doc in output.role_documents : [
         for name, policy in merge(doc.inline_policies, doc.managed_policies) : [
           for s in policy.Statement :
           s.Effect == "Allow" ? contains(keys(s), "Action") && length(setsubtract(keys(s), ["Sid", "Effect", "Action", "Resource", "Condition"])) == 0 : (
-            s.Effect == "Deny" && doc.path == "/rl/ci/" && !contains(flatten([s.Resource]), "*")
-            && length(setsubtract(keys(s), ["Sid", "Effect", "Action", "NotAction", "Resource"])) == 0
+            (
+              s.Effect == "Deny" && doc.path == "/rl/ci/" && !contains(flatten([s.Resource]), "*")
+              && length(setsubtract(keys(s), ["Sid", "Effect", "Action", "NotAction", "Resource"])) == 0
+              ) || (
+              s.Effect == "Deny" && role == "rl-operator" && contains(keys(s), "Action")
+              && length(setsubtract(keys(s), ["Sid", "Effect", "Action", "Resource", "Condition"])) == 0
+              && (!contains(keys(s), "Condition") || contains(flatten([s.Resource]), "*"))
+            )
           )
         ]
       ]
     ]))
-    error_message = "Allow statements have Sid, Effect, Action, Resource and optional Condition only (no NotAction, NotResource or Principal). Deny statements are only in the CI roles under /rl/ci/, without a condition and never on \"*\"."
+    error_message = "Allow statements have Sid, Effect, Action, Resource and optional Condition only (no NotAction, NotResource or Principal). Deny statements are only in the CI roles under /rl/ci/, without a condition and never on \"*\", and in rl-operator (Brief 8), with Action and Resource and a condition only on \"*\"."
   }
 
   # The only actions that may run on "*": the three AgentCore creates have no resource type in the
@@ -346,11 +354,12 @@ run "dangerous_actions_stay_where_they_belong" {
   }
 
   # Only the live tool (Session B, rl-evidence) and the approval workflow may send an SSM command.
+  # A Deny of it (rl-operator, Brief 8) grants nothing, so only Allow statements count.
   assert {
     condition = alltrue(flatten([
       for role, doc in output.role_documents : [
         for name, policy in merge(doc.inline_policies, doc.managed_policies) : [
-          for s in policy.Statement : !contains(flatten([try(s.Action, [])]), "ssm:SendCommand") if !contains(["rl-tool-live", "rl-approval-flow"], role)
+          for s in policy.Statement : !contains(flatten([try(s.Action, [])]), "ssm:SendCommand") if s.Effect == "Allow" && !contains(["rl-tool-live", "rl-approval-flow"], role)
         ]
       ]
     ]))
@@ -380,7 +389,7 @@ run "dangerous_actions_stay_where_they_belong" {
           for s in policy.Statement : [
             for r in flatten([s.Resource]) :
             r != "*" && !strcontains(r, ":document/rl-runbook") && !can(regex(":document/[^:]*\\*", r))
-          ] if role != "rl-approval-flow" && contains(flatten([try(s.Action, [])]), "ssm:SendCommand")
+          ] if role != "rl-approval-flow" && s.Effect == "Allow" && contains(flatten([try(s.Action, [])]), "ssm:SendCommand")
         ]
       ]
     ]))
@@ -582,7 +591,7 @@ run "dangerous_actions_stay_where_they_belong" {
         for name, policy in merge(doc.inline_policies, doc.managed_policies) : [
           for s in policy.Statement :
           role == "rl-approval-fn" && flatten([s.Resource]) == ["arn:aws:s3:::rl-audit-111122223333-eu-north-1/audit/*"]
-          if contains(flatten([try(s.Action, [])]), "s3:PutObject") && anytrue([for r in flatten([s.Resource]) : strcontains(r, ":::rl-audit-")])
+          if s.Effect == "Allow" && contains(flatten([try(s.Action, [])]), "s3:PutObject") && anytrue([for r in flatten([s.Resource]) : strcontains(r, ":::rl-audit-")])
         ]
       ]
     ]))
@@ -643,13 +652,15 @@ run "shared_parts_and_ci_roles" {
     error_message = "The agent part of rl-operator names the runtime, its endpoint live and the kill switch parameter, nothing else."
   }
 
-  # rl-operator holds exactly that part, in its one inline policy, and no managed policy.
+  # rl-operator holds exactly its two parts, in its one inline policy, and no managed policy: Brief 7's
+  # agent part (its only allows) and Brief 8's part (Deny statements only).
   assert {
     condition = (
-      jsonencode(output.role_documents["rl-operator"].inline_policies["rl-operator"].Statement) == jsonencode(output.policy_parts["rl-operator-agent"])
+      jsonencode(output.role_documents["rl-operator"].inline_policies["rl-operator"].Statement) == jsonencode(concat(output.policy_parts["rl-operator-agent"], output.policy_parts["rl-operator-brief8"]))
       && length(output.role_documents["rl-operator"].managed_policy_arns) == 0
+      && alltrue([for s in output.policy_parts["rl-operator-brief8"] : s.Effect == "Deny"])
     )
-    error_message = "rl-operator's policy is the part rl-operator-agent and nothing else."
+    error_message = "rl-operator's policy is the part rl-operator-agent, then the part rl-operator-brief8 (Deny statements only), and nothing else."
   }
 
   # Only the operator may call the runtime or stop its sessions. (rl-apply creates the kill switch
@@ -939,5 +950,105 @@ run "approver_without_mfa_is_explicit_and_changes_only_the_trust_statement" {
       Sid       = "ApproverWithoutMfa"
     }])
     error_message = "Without MFA the role still trusts exactly approver_principal_arns, in one statement named ApproverWithoutMfa."
+  }
+}
+
+# Brief 8, PLAN.md Phase 1 step 3, CLAUDE.md "The approval rules": rl-operator cannot run or change the
+# runbook, start, stop or answer the workflow, or change the audit record. Explicit Deny statements, so
+# no Allow elsewhere in the role (Brief 7's, a later port's) can override them.
+run "rl_operator_cannot_run_or_change_the_runbook_or_the_approval" {
+  command = plan
+
+  # UpdateAssociation: the association is its required resource type, the document an optional one
+  # (Service Authorization Reference, checked 2026-12-22), so it is denied on both.
+  assert {
+    condition = length(setsubtract(
+      toset(["ssm:SendCommand", "ssm:CreateDocument", "ssm:UpdateDocument", "ssm:UpdateDocumentDefaultVersion", "ssm:UpdateDocumentMetadata", "ssm:ModifyDocumentPermission", "ssm:DeleteDocument", "ssm:CreateAssociation", "ssm:CreateAssociationBatch", "ssm:UpdateAssociation"]),
+      toset(flatten([
+        for name, policy in output.role_documents["rl-operator"].inline_policies : [
+          for s in policy.Statement : flatten([s.Action])
+          if s.Effect == "Deny" && contains(flatten([s.Resource]), "arn:aws:ssm:eu-north-1:111122223333:document/rl-runbook")
+        ]
+      ]))
+    )) == 0
+    error_message = "rl-operator must carry an explicit Deny of every action that runs or changes document/rl-runbook."
+  }
+
+  assert {
+    condition = contains(flatten([
+      for name, policy in output.role_documents["rl-operator"].inline_policies : [
+        for s in policy.Statement : flatten([s.Action])
+        if s.Effect == "Deny" && contains(flatten([s.Resource]), "arn:aws:ssm:eu-north-1:111122223333:association/*")
+      ]
+    ]), "ssm:UpdateAssociation")
+    error_message = "rl-operator must deny ssm:UpdateAssociation on every association of the account: a State Manager association is a second way to run a document."
+  }
+
+  # A version or an alias is authorized on its own ARN (stateMachine:rl-approval:<version or alias>),
+  # which the plain ARN does not match; RedriveExecution resumes a failed execution without a new start.
+  assert {
+    condition = length(setsubtract(
+      toset(["states:StartExecution", "states:StopExecution", "states:UpdateStateMachine", "states:DeleteStateMachine", "states:RedriveExecution"]),
+      toset(flatten([
+        for name, policy in output.role_documents["rl-operator"].inline_policies : [
+          for s in policy.Statement : flatten([s.Action])
+          if s.Effect == "Deny"
+          && contains(flatten([s.Resource]), "arn:aws:states:eu-north-1:111122223333:stateMachine:rl-approval")
+          && contains(flatten([s.Resource]), "arn:aws:states:eu-north-1:111122223333:stateMachine:rl-approval:*")
+          && contains(flatten([s.Resource]), "arn:aws:states:eu-north-1:111122223333:execution:rl-approval:*")
+        ]
+      ]))
+    )) == 0
+    error_message = "rl-operator must carry an explicit Deny of start, stop, redrive and changes of the state machine rl-approval, its versions and aliases, and its executions."
+  }
+
+  assert {
+    condition = length(setsubtract(
+      toset(["states:SendTaskSuccess", "states:SendTaskFailure"]),
+      toset(flatten([
+        for name, policy in output.role_documents["rl-operator"].inline_policies : [
+          for s in policy.Statement : flatten([s.Action])
+          if s.Effect == "Deny" && contains(flatten([s.Resource]), "*") && try(s.Condition.StringEquals["aws:RequestedRegion"], "") == "eu-north-1"
+        ]
+      ]))
+    )) == 0
+    error_message = "rl-operator must carry an explicit Deny of states:SendTaskSuccess and states:SendTaskFailure (no resource type, so \"*\" with the region condition)."
+  }
+
+  # The audit bucket: no write, no delete, no way around the lock. The Deny names the bucket and its
+  # objects and carries no s3:ResourceAccount on purpose: a Deny limited to this account's buckets would
+  # let a same-named bucket elsewhere through.
+  assert {
+    condition = length(setsubtract(
+      toset(["s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:BypassGovernanceRetention", "s3:PutObjectRetention", "s3:PutObjectLegalHold", "s3:PutBucketObjectLockConfiguration", "s3:PutBucketPolicy", "s3:DeleteBucketPolicy", "s3:DeleteBucket"]),
+      toset(flatten([
+        for name, policy in output.role_documents["rl-operator"].inline_policies : [
+          for s in policy.Statement : flatten([s.Action])
+          if s.Effect == "Deny"
+          && contains(flatten([s.Resource]), "arn:aws:s3:::rl-audit-111122223333-eu-north-1")
+          && contains(flatten([s.Resource]), "arn:aws:s3:::rl-audit-111122223333-eu-north-1/*")
+          && !can(s.Condition)
+        ]
+      ]))
+    )) == 0
+    error_message = "rl-operator must carry an unconditional explicit Deny of writes, deletes and lock bypass on the audit bucket and its objects."
+  }
+
+  # And no Allow of rl-operator names any of those actions, or sends a command at all.
+  assert {
+    condition = alltrue(flatten([
+      for name, policy in output.role_documents["rl-operator"].inline_policies : [
+        for s in policy.Statement : [
+          for a in flatten([s.Action]) : !contains([
+            "ssm:SendCommand", "ssm:CreateDocument", "ssm:UpdateDocument", "ssm:UpdateDocumentDefaultVersion", "ssm:UpdateDocumentMetadata",
+            "ssm:ModifyDocumentPermission", "ssm:DeleteDocument", "ssm:CreateAssociation", "ssm:CreateAssociationBatch", "ssm:UpdateAssociation",
+            "states:SendTaskSuccess", "states:SendTaskFailure", "states:StartExecution", "states:StopExecution",
+            "states:UpdateStateMachine", "states:DeleteStateMachine", "states:RedriveExecution",
+            "s3:PutObject", "s3:BypassGovernanceRetention", "s3:DeleteObject", "s3:DeleteObjectVersion",
+          ], a)
+        ] if s.Effect == "Allow"
+      ]
+    ]))
+    error_message = "No Allow of rl-operator may send a command, change a document or an association, start, stop, redrive or answer the workflow, or write, delete or bypass the audit lock."
   }
 }

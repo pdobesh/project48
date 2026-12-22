@@ -1,26 +1,6 @@
 {
   "Statement": [
     {
-      "Sid": "B8SendDrillAndEvidenceByName",
-      "Effect": "Allow",
-      "Action": "ssm:SendCommand",
-      "Resource": [
-        "arn:${partition}:ssm:${region}:${account_id}:document/rl-drill",
-        "arn:${partition}:ssm:${region}:${account_id}:document/rl-evidence"
-      ]
-    },
-    {
-      "Sid": "B8SendOnlyToLabInstances",
-      "Effect": "Allow",
-      "Action": "ssm:SendCommand",
-      "Resource": "arn:${partition}:ec2:${region}:${account_id}:instance/*",
-      "Condition": {
-        "StringEquals": {
-          "ssm:resourceTag/Project": "${project_tag}"
-        }
-      }
-    },
-    {
       "Sid": "B8DenyRunOrChangeRunbook",
       "Effect": "Deny",
       "Action": [
@@ -32,7 +12,8 @@
         "ssm:ModifyDocumentPermission",
         "ssm:DeleteDocument",
         "ssm:CreateAssociation",
-        "ssm:CreateAssociationBatch"
+        "ssm:CreateAssociationBatch",
+        "ssm:UpdateAssociation"
       ],
       "Resource": "arn:${partition}:ssm:${region}:${account_id}:document/rl-runbook"
     },
@@ -49,10 +30,12 @@
         "states:StartExecution",
         "states:StopExecution",
         "states:UpdateStateMachine",
-        "states:DeleteStateMachine"
+        "states:DeleteStateMachine",
+        "states:RedriveExecution"
       ],
       "Resource": [
         "arn:${partition}:states:${region}:${account_id}:stateMachine:${state_machine}",
+        "arn:${partition}:states:${region}:${account_id}:stateMachine:${state_machine}:*",
         "arn:${partition}:states:${region}:${account_id}:execution:${state_machine}:*"
       ]
     },
