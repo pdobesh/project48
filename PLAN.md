@@ -18,6 +18,17 @@ Written with tests, without AWS:
   changes to `rl-apply`, `rl-plan` (also reads the audit records, for `tools/audit_pack.py`),
   `rl-gateway-cases`, with golden files and rules in `bootstrap/tests/roles.tftest.hcl`.
   The `rl-operator` part (step 3): in the role since 2026-12-22, its deny statements only (open point 11).
+  Checkpoint against AWS (2026-12-22, applied by the owner, checked read-only): `terraform test` in
+  `bootstrap/` 18 of 18 with the golden files matching, and `tools/check_golden.py` 283 of 283 simulated
+  pairs as expected, 0 Access Analyzer findings on `rl-operator`. The `bootstrap/` plan changed only the
+  inline policy of `rl-operator` (0 to add, 1 to change, 0 to destroy), and the live policy equals its
+  golden file. The policy simulator on the live role (`simulate_principal_policy`, with
+  `aws:RequestedRegion` set: without it the account's region SCP denies every request) shows an
+  explicit deny from the role's own policy for `ssm:SendCommand` and `ssm:UpdateDocument` on
+  `rl-runbook`, `ssm:UpdateAssociation`, `states:StartExecution` (also on a version ARN),
+  `states:RedriveExecution`, `states:SendTaskSuccess`, `states:SendTaskFailure`, and a write or the
+  governance bypass on the audit bucket. `ssm:SendCommand` on `AWS-RunShellScript` and `rl-drill` is an
+  implicit deny; the kill switch and the endpoint `live` stay allowed.
 - Phase 2: `rl-runbook`, `approval/ssm_rules.py`, `approval/tests/test_ssm_documents.py` (8 broken
   fixtures), `shellcheck` clean, `tools/check_ssm_docs.py` for the deployed copy.
 - Phase 3: the definition (45 states), the graph test (26 mutations, all found), the four
@@ -351,7 +362,7 @@ Section 4. **Checkpoint:** the `aws_devops` decision is made; the approver user 
 3. `rl-operator` as a template part (allow `rl-drill` and `rl-evidence` by name, explicit deny on `rl-runbook` for every action that can run or change it), applied after Brief 7's takeover. *2026-12-22: the deny statements only, in Brief 7's own role (open point 11).*
 4. `rl-approver` with the comment about `"*"`.
 
-**Checkpoint:** `terraform test` in `bootstrap/` green; golden files match; the owner applied; the policy simulator shows `rl-operator` denied on `rl-runbook`.
+**Checkpoint:** `terraform test` in `bootstrap/` green; golden files match; the owner applied; the policy simulator shows `rl-operator` denied on `rl-runbook`. *Passed 2026-12-22 (progress notes at the top).*
 
 ### Phase 2 — Runbook document and the parameter test (MUST 1, 2)
 `infra-approval/ssm/rl-runbook.yaml`, `ssm.tf`; `approval/tests/test_ssm_documents.py` written first (every `aws_ssm_document` in every `.tf` loads its content with `file()` from `ssm/<name>.yaml`; every parameter of every `rl-*` document has non-empty `allowedValues` of safe characters or an anchored `allowedPattern` that rejects shell probes; `{{ Param }}` only single-quoted; `rl-runbook` has exactly the brief's values; a fixture with an open parameter fails). `shellcheck` on the extracted script. `tools/check_ssm_docs.py` runs the same rules on the deployed documents.
