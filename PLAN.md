@@ -70,6 +70,13 @@ Open points found while preparing it (each from reading the code; check before r
    So `audit_pack.py` never attaches a CloudTrail event for a rejection (`CALLS["rejected"]` is dead),
    and the approver and reason of a rejection are only in `outcome.data.outcome.cause`, where the
    `<approver>` mask does not apply. Decide: write a decision record, or say so in `docs/oversight.md`.
+   *Done (2026-12-22, owner: a decision record): `RecordOutcome` writes it for a rejection (decision
+   and reason both `rejected`, as only the `Rejected` Catch assigns them), before the outcome, from the
+   Cause (`approval/record.py`, `rejection`); the decision is always `rejected`, the Cause gives only
+   `reason` and `approver`. The state machine is unchanged (every Catch still ends in `RecordOutcome`).
+   The outcome keeps no Cause that is a JSON object (what `approve.py` sends), so the approver is stored
+   only under `approver`, and `CALLS["rejected"]` finds the `SendTaskFailure` call. A rejection has 3
+   records, a timeout 2. `record.clean` now bounds integers (`math.isfinite` overflowed on a huge one).*
 3. `audit_pack.redact` does not mask instance IDs (`instance_id` in the dry-run, execute and verify
    records) or host names in `stdout`; the run book masks instance IDs afterwards with
    `tools/redact_ssm_commands.py`. Better: mask them in `audit_pack.py`. *Done (2026-12-21):

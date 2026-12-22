@@ -8,12 +8,18 @@ Record<Mode> and RecordOutcome. Output {"chain", "key"}: the chain state after t
   received   the proposal is a change request: audit record, and the table item (status RECEIVED,
              the record as JSON, shown_sha256). The item must not exist yet.
   decision   what the approver sent (decision, shown_sha256, reason, approver; nothing else is kept).
-             The item becomes DECIDED and loses its task token.
+             The item becomes DECIDED and loses its task token. RecordDecision writes it after
+             SendTaskSuccess. A rejection (SendTaskFailure with the error Rejected) ends the wait in its
+             Catch and never reaches RecordDecision: RecordOutcome writes its decision record first.
   for_human  propose_pr after an approval: recorded for a human. Nothing stores, applies or opens a
              patch (CLAUDE.md).
   ssm        one SSM result: command ID, status, exit code and the output, redacted and cut.
   outcome    the end of every path: decision, action, reason; the record carries count. The item
-             becomes DONE (created if Validate refused the proposal before Record).
+             becomes DONE (created if Validate refused the proposal before Record). For a rejection
+             the record before it is the decision record, decision rejected, with the reason and the
+             approver from the Cause that tools/approve.py sends (a JSON object). That Cause does not
+             stay in the outcome, so the approver is stored only under the key approver, which
+             tools/audit_pack.py masks. A Cause that is not a JSON object stays in the outcome, cleaned.
 
 The audit object is written once: PutObject with a SHA-256 checksum (Object Lock needs one),
 If-None-Match "*" and the expected bucket owner. If the key exists already (a retried invocation),
@@ -36,6 +42,8 @@ from rl_common.sanitize import sanitize
 MODES = ("dry-run", "execute", "verify")
 RETENTION_SECONDS = 30 * 24 * 3600
 DECISION_FIELDS = ("decision", "shown_sha256", "reason", "approver")
+# What a rejection's Cause may give its decision record; the decision itself is always "rejected".
+REJECTION_FIELDS = ("reason", "approver")
 
 
 def lambda_handler(event: object, context: object) -> dict:
@@ -44,6 +52,7 @@ def lambda_handler(event: object, context: object) -> dict:
     op, record = event.get("op"), event["record"]
     chain = audit.check_chain(event.get("chain"))
     now = aws.now()
+    owner = aws.account(context)
     if op == "received":
         state, data = "received", {"record": record}
     elif op == "decision":
@@ -60,14 +69,46 @@ def lambda_handler(event: object, context: object) -> dict:
             raise ValueError("unknown mode")
         data = ssm_summary(event.get("command_id"), event.get("ssm"))
     elif op == "outcome":
-        state, data = "outcome", {"outcome": clean(event.get("outcome")), "decision": clean_decision(event.get("decision"))}
+        outcome, decision = event.get("outcome"), clean_decision(event.get("decision"))
+        rejected = rejection(outcome)
+        if rejected is not None:
+            decision, outcome = rejected
+            chain = write("decision", record, chain, "decision", {"decision": decision}, now, owner)["chain"]
+        state, data = "outcome", {"outcome": clean(outcome), "decision": decision}
     else:
         raise ValueError("unknown op")
+    return write(op, record, chain, state, data, now, owner)
+
+
+def write(op: str, record: dict, chain: dict, state: str, data: dict, now: str, owner: str) -> dict:
+    """One audit record and its table update; the chain state after it."""
     key, body = audit.entry(chain, record, state, data, now, final=op == "outcome")
-    body = put_audit(key, body, aws.account(context))
+    body = put_audit(key, body, owner)
     update_table(op, record, data, now, state)
     print(json.dumps({"function": "record", "op": op, "proposal_id": audit.safe_id(record.get("proposal_id")), "key": key}, sort_keys=True))
     return {"chain": audit.after(chain, body), "key": key}
+
+
+def rejection(outcome: object) -> tuple[dict, object] | None:
+    """For the outcome of a rejection: its decision and the outcome to store. None for any other outcome.
+
+    A rejection is the outcome that the Rejected Catch of WaitForDecision assigns: decision and reason
+    both "rejected" (an error Catch can carry a decision "rejected" too, but its reason is "error").
+    The decision comes from the Cause that tools/approve.py sends with SendTaskFailure, a JSON object
+    {"reason", "approver"}; nothing in it can change the decision, which is always "rejected". The
+    stored outcome then drops the Cause. A Cause that is not a JSON object gives the decision
+    {"decision": "rejected"} alone and stays in the outcome, cleaned like any text from outside.
+    """
+    if not isinstance(outcome, dict) or outcome.get("decision") != "rejected" or outcome.get("reason") != "rejected":
+        return None
+    try:
+        cause = json.loads(outcome.get("cause"))
+    except (TypeError, ValueError, RecursionError):
+        cause = None
+    if not isinstance(cause, dict):
+        return clean_decision({"decision": "rejected"}), outcome
+    fields = {k: cause[k] for k in REJECTION_FIELDS if k in cause}
+    return clean_decision({**fields, "decision": "rejected"}), {k: v for k, v in outcome.items() if k != "cause"}
 
 
 def put_audit(key: str, body: bytes, owner: str) -> bytes:
@@ -149,7 +190,9 @@ def clean(value: object, depth: int = 0, limit: int = 1000) -> object:
         return "<too deep>"
     if value is None or isinstance(value, bool):
         return value
-    if isinstance(value, (int, float)):
+    if isinstance(value, int):  # JSON numbers have no limit; math.isfinite() overflows on a huge one
+        return value if value.bit_length() <= 63 else "<integer too large>"
+    if isinstance(value, float):
         return value if math.isfinite(value) else str(value)
     if isinstance(value, str):
         text = sanitize(value)

@@ -150,6 +150,13 @@ follows:
 - The bucket policy denies writes to every principal except `rl-approval-fn`. It denies deletes,
   retention bypass and lock changes to every principal except `rl-apply`.
 
+One state writes two records: `RecordOutcome` after a rejection. `SendTaskFailure` ends the wait in
+its `Rejected` catch, so `RecordDecision` does not run for it. `RecordOutcome` writes the decision
+record first (decision `rejected`, with the reason and the approver that `tools/approve.py` sent as
+the failure cause), then the outcome, which keeps none of that cause. The approver is therefore
+stored only under the key `approver`, as for an approval, and the pack masks it. Only a cause that is
+not a JSON object, which `tools/approve.py` never sends, would stay in the outcome.
+
 `python tools/audit_pack.py <proposal id>` checks a request's records: the chain, the keys, the
 checksums, the lock, and one version per key. It writes a redacted draft, which the owner reads
 before copying it to `results/approval/`. Instance IDs keep only their last four characters, and
