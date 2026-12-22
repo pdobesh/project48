@@ -13,7 +13,7 @@ is.
 | What | Becomes | How |
 |---|---|---|
 | The AWS account ID, anywhere (ARNs, bucket names, execution ARNs) | `<ACCOUNT_ID>` | `tools/audit_pack.py` and `tools/redact_ssm_commands.py`; both fail if it survives |
-| The approver (the `approver` field of the decision record, the assumed-role ARN) | `<approver>`; in a rejection's `cause` text the ARN keeps the role name `rl-approver` and the session name becomes `<session>` | `audit_pack.py`; read the `cause` yourself |
+| The approver (the `approver` field of the decision record, the assumed-role ARN) | `<approver>`, for an approval and a rejection alike (a rejection's decision record holds what `approve.py` sent as the cause); in a `cause` text that is still in an outcome the ARN keeps the role name `rl-approver` and the session name becomes `<session>` | `audit_pack.py`; read any `cause` yourself |
 | The approver's IAM user name, any IAM user name | `<user>` (and never written in free text) | `audit_pack.py`; the owner checks by hand (below) |
 | A role session name | `<session>` | `audit_pack.py` |
 | An instance ID | `i-<last 4 characters>`, for example `i-def0` | `tools/redact_ssm_commands.py` (not done by `audit_pack.py`) |
@@ -59,8 +59,8 @@ results/approval/
     run-1/ ... run-8/             run 7 is the first extra (wrong --shown), run 8 the second (switch off)
       summary.md                  the run header (below), then the pack's table and checks
       records/                    000-received.json ... NNN-outcome.json, redacted
-      cloudtrail-approval.json    the approval call, when one exists (approve, with MFA when `approver_require_mfa` is on); absent for a
-                                  rejection and a timeout
+      cloudtrail-approval.json    the call that approved or rejected, when one exists (with MFA when `approver_require_mfa` is on);
+                                  absent for a timeout
       ssm-commands.json           list-commands for rl-runbook, this proposal only; an empty list when
                                   nothing was sent
       negative/                   what this run showed was refused: late-approve.txt (run 5),
@@ -85,8 +85,8 @@ results/approval/
 | Decision | approved, rejected or none |
 | Outcome (decision / action / reason) | approved / executed / verified |
 | Records | 6 (000-received ... 005-outcome); chain verified by tools/audit_pack.py |
-| Time to decision | 42.0 s (000-received to 001-decision), or 000 to outcome for a rejection or a timeout |
-| Approval call in CloudTrail | SendTaskSuccess, MFA true (false when `approver_require_mfa` is off), or none (why) |
+| Time to decision | 42.0 s (000-received to 001-decision, a rejection too), or 000 to outcome for a timeout |
+| Approval call in CloudTrail | SendTaskSuccess or SendTaskFailure, MFA true (false when `approver_require_mfa` is off), or none (why) |
 | SSM commands for this proposal | 3 (dry-run, execute, verify), or 0 |
 | Reviewed by the owner on | YYYY-MM-DD |
 
@@ -97,8 +97,8 @@ except what the owner has read and accepts here.
 ## Table for the README
 
 Fill one row per run from the `summary.md` files; copy the table into the README under "Run table".
-Time to decision is in seconds. A rejection and a timeout have no decision record: the time is from
-`000-received` to `outcome`.
+Time to decision is in seconds. A timeout has no decision record: its time is from `000-received` to
+`outcome`.
 
 | Run | Origin | Proposal | Decision | Outcome | Time to decision |
 |---|---|---|---|---|---|

@@ -273,6 +273,124 @@ def test_an_invalid_proposal_still_gets_its_outcome(cloud):
     assert cloud["dynamodb"].items[result["record"]["proposal_id"]]["status"]["S"] == "DONE"
 
 
+# --- a rejection: RecordOutcome writes its decision record (PLAN.md, open point 2) ---------------
+
+APPROVER = "arn:aws:sts::111122223333:assumed-role/rl-approver/s"
+
+
+def rejected_outcome(cause: object) -> dict:
+    """$outcome as the Rejected Catch of WaitForDecision assigns it."""
+    return {"decision": "rejected", "action": "none", "reason": "rejected", "cause": cause}
+
+
+def waiting(cloud, evidence_id) -> tuple[dict, dict]:
+    """A proposal recorded and waiting for its decision: the record and the chain after 000-received."""
+    rec = valid_record(cloud, evidence_id)
+    chain = record.lambda_handler({"op": "received", "record": rec, "chain": audit.start()}, CTX)["chain"]
+    register.lambda_handler({"task_token": "tok", "proposal_id": rec["proposal_id"]}, CTX)
+    return rec, chain
+
+
+def stored(cloud, key: str) -> list[bytes]:
+    """The audit bodies of the proposal that key belongs to, in seq order."""
+    prefix = key.rsplit("/", 1)[0] + "/"
+    return [body for (bucket, k), body in sorted(cloud["s3"].objects.items()) if bucket == fakes.AUDIT_BUCKET and k.startswith(prefix)]
+
+
+def test_the_rejected_catch_hands_record_the_decision_and_the_cause():
+    from approval.tests.test_state_machine_graph import definition
+
+    catch = definition()["States"]["WaitForDecision"]["Catch"][0]
+    assert catch["ErrorEquals"] == ["Rejected"] and catch["Next"] == "RecordOutcome"
+    assert catch["Assign"]["outcome"] == rejected_outcome("{% $states.errorOutput.Cause %}")
+
+
+def test_a_rejection_writes_its_decision_record_before_the_outcome(cloud, evidence_id):
+    rec, chain = waiting(cloud, evidence_id)
+    cause = json.dumps({"reason": "wrong cause \x1b[2J", "approver": APPROVER})
+    out = record.lambda_handler({"op": "outcome", "record": rec, "chain": chain, "outcome": rejected_outcome(cause), "decision": {}}, CTX)
+    bodies = stored(cloud, out["key"])
+    assert audit.verify(bodies) == [] and out["key"].endswith("002-outcome.json")
+    docs = [json.loads(b) for b in bodies]
+    assert [d["state"] for d in docs] == ["received", "decision", "outcome"] and docs[-1]["count"] == 3
+    decision = {"decision": "rejected", "reason": "wrong cause <U+001B>[2J", "approver": APPROVER}
+    assert docs[1]["data"] == {"decision": decision}
+    assert docs[2]["data"] == {"outcome": {"decision": "rejected", "action": "none", "reason": "rejected"}, "decision": decision}
+    assert out["chain"] == audit.after(audit.after(chain, bodies[1]), bodies[2])
+    item = cloud["dynamodb"].items[rec["proposal_id"]]
+    assert item["status"]["S"] == "DONE" and "task_token" not in item
+    assert json.loads(item["decision"]["S"]) == decision
+
+
+def test_a_retried_rejection_keeps_one_decision_record_and_the_chain(cloud, evidence_id):
+    rec, chain = waiting(cloud, evidence_id)
+    cause = json.dumps({"reason": "no", "approver": APPROVER})
+    event = {"op": "outcome", "record": rec, "chain": chain, "outcome": rejected_outcome(cause), "decision": {}}
+    first = record.lambda_handler(event, CTX)
+    # The first attempt ended after the decision record: the retry finds it and writes the outcome.
+    del cloud["s3"].objects[(fakes.AUDIT_BUCKET, first["key"])]
+    assert record.lambda_handler(event, CTX) == first
+    # A retry after both records changes nothing.
+    assert record.lambda_handler(event, CTX) == first
+    bodies = stored(cloud, first["key"])
+    assert [json.loads(b)["state"] for b in bodies] == ["received", "decision", "outcome"] and audit.verify(bodies) == []
+
+
+@pytest.mark.parametrize("cause", ["not json", json.dumps(["no", "object"]), json.dumps("text"), None, "[" * 100000])
+def test_a_cause_that_is_not_an_object_gives_a_bare_rejection(cloud, evidence_id, cause):
+    rec, chain = waiting(cloud, evidence_id)
+    out = record.lambda_handler({"op": "outcome", "record": rec, "chain": chain, "outcome": rejected_outcome(cause), "decision": {}}, CTX)
+    docs = [json.loads(b) for b in stored(cloud, out["key"])]
+    assert docs[1]["data"] == {"decision": {"decision": "rejected"}}
+    kept = docs[2]["data"]["outcome"]["cause"]
+    assert kept == cause if cause is None or len(cause) <= 1000 else kept.endswith("characters cut]")
+
+
+def test_the_cause_cannot_turn_a_rejection_into_an_approval(cloud, evidence_id):
+    rec, chain = waiting(cloud, evidence_id)
+    cause = json.dumps({"decision": "approved", "shown_sha256": rec["shown_sha256"], "reason": "x", "approver": APPROVER, "execute": True})
+    out = record.lambda_handler({"op": "outcome", "record": rec, "chain": chain, "outcome": rejected_outcome(cause), "decision": {}}, CTX)
+    docs = [json.loads(b) for b in stored(cloud, out["key"])]
+    assert docs[1]["data"]["decision"] == {"decision": "rejected", "reason": "x", "approver": APPROVER}
+    assert docs[2]["data"]["outcome"]["action"] == "none"
+
+
+def test_only_the_rejected_catch_makes_a_rejection(cloud, evidence_id):
+    rec, chain = waiting(cloud, evidence_id)
+    # A hand-made SendTaskSuccess saying "rejected", then RecordDecision failed: an error, not a rejection.
+    decision = {"decision": "rejected", "shown_sha256": "0" * 64, "reason": "by hand", "approver": APPROVER}
+    outcome = {"decision": "rejected", "action": "none", "reason": "error", "state": "RecordDecision", "error": "States.TaskFailed"}
+    out = record.lambda_handler({"op": "outcome", "record": rec, "chain": chain, "outcome": outcome, "decision": decision}, CTX)
+    docs = [json.loads(b) for b in stored(cloud, out["key"])]
+    assert [d["state"] for d in docs] == ["received", "outcome"]
+    assert docs[-1]["data"] == {"outcome": outcome, "decision": decision}
+
+
+def test_a_huge_number_in_the_cause_is_stored_as_text(cloud, evidence_id):
+    rec, chain = waiting(cloud, evidence_id)
+    cause = json.dumps({"reason": 10**400, "approver": APPROVER})
+    out = record.lambda_handler({"op": "outcome", "record": rec, "chain": chain, "outcome": rejected_outcome(cause), "decision": {}}, CTX)
+    docs = [json.loads(b) for b in stored(cloud, out["key"])]
+    assert docs[1]["data"]["decision"] == {"decision": "rejected", "reason": "<integer too large>", "approver": APPROVER}
+
+
+@pytest.mark.parametrize(("value", "kept"), [(42, 42), (2**63 - 1, 2**63 - 1), (2**63, "<integer too large>"), (10**400, "<integer too large>"), (1.5, 1.5), (float("inf"), "inf"), (True, True)])
+def test_clean_bounds_numbers(value, kept):
+    assert record.clean(value) == kept
+
+
+@pytest.mark.parametrize("outcome", [
+    {"decision": "timeout", "action": "none", "reason": "timeout"},
+    {"decision": "none", "action": "none", "reason": "error", "state": "WaitForDecision", "error": "States.TaskFailed"},
+])
+def test_a_timeout_or_an_error_writes_no_decision_record(cloud, evidence_id, outcome):
+    rec, chain = waiting(cloud, evidence_id)
+    out = record.lambda_handler({"op": "outcome", "record": rec, "chain": chain, "outcome": outcome, "decision": {}}, CTX)
+    assert [json.loads(b)["state"] for b in stored(cloud, out["key"])] == ["received", "outcome"]
+    item = cloud["dynamodb"].items[rec["proposal_id"]]
+    assert item["status"]["S"] == "DONE" and "decision" not in item
+
+
 # --- the whole path, as the workflow runs it ------------------------------------------------------
 
 

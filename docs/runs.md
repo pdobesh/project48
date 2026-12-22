@@ -263,9 +263,9 @@ Time to decision, from the records (seconds since the first record):
 $PY -c "import json,glob,sys; from datetime import datetime as D; t=lambda s: D.fromisoformat(s.replace('Z','+00:00')); rs=[json.load(open(f,encoding='utf-8')) for f in sorted(glob.glob(sys.argv[1]+'/*.json'))]; [print(r['seq'],r['state'],r['time'],round((t(r['time'])-t(rs[0]['time'])).total_seconds(),1)) for r in rs]" "$RUN/records"
 ```
 
-For an approval, time to decision is the `decision` record minus the `received` record. For a rejection
-and a timeout there is no `decision` record (the wait ends in `RecordOutcome`): use the `outcome`
-record.
+Time to decision is the `decision` record minus the `received` record, for an approval and a
+rejection alike (`RecordOutcome` writes a rejection's `decision` record right after the call). A
+timeout has no `decision` record: use the `outcome` record.
 
 **8. Reset** (operator): `<drill reset>` and check that the node is clean (the alert is gone, the
 backup timer runs). A run that stops the proposal leaves the fault in place; reset it too.
@@ -354,21 +354,18 @@ trivially: that would be a weak run, so check `002` shows a candidate. `ssm-comm
 Step 5 is `reject --reason "<why>"`. The reason is yours; make it the true one (for example that the
 test requires a rejection).
 
-Expect (`count` 2): the wait ends in `RecordOutcome` at once, so there is no `decision` record.
+Expect (`count` 3): the wait ends in `RecordOutcome` at once. It writes the `decision` record from
+what `approve.py` sent as the failure cause, then the outcome.
 
 | seq | file | what to see |
 |---|---|---|
 | 0 | `000-received.json` | as in run 1 |
-| 1 | `001-outcome.json` | `count` 2; `outcome` = `{decision: rejected, action: none, reason: rejected, cause: "<JSON text>"}` |
+| 1 | `001-decision.json` | `decision` `rejected`, your `reason`, `approver` `<approver>`; no `shown_sha256` |
+| 2 | `002-outcome.json` | `count` 3; `outcome` = `{decision: rejected, action: none, reason: rejected}`, with no `cause`; `data.decision` as in record 1 |
 
-`cause` is a JSON string `{"approver": ..., "reason": ...}` that `approve.py` sent as the failure
-cause. In the pack the approver's account becomes `<ACCOUNT_ID>` and the session name `<session>`;
-the string is not a JSON key, so it is **not** replaced by `<approver>`. Read it. `data.decision` is
-`{}`.
-
-No `cloudtrail-approval.json` is written for a rejection (see "Notes on the tools" below): the pack
-says so in its summary ("no decision record"). That is expected. If you want the call itself, look it
-up by hand (`aws.exe cloudtrail lookup-events` for `SendTaskFailure`) and save a note, not the event.
+`cloudtrail-approval.json` holds the `SendTaskFailure` call by `rl-approver`, found as for an approval
+in the 10 minutes before the decision record. If the summary says none was found, CloudTrail may not
+have delivered it yet: build the pack again a few minutes later.
 
 `ssm-commands.json`: `{"Commands": []}`. Nothing was sent: that is the proof for "after a rejection
 nothing was executed". The fault stays on the node: reset it.
@@ -382,7 +379,7 @@ As run 3. Two ways to get a different proposal:
   `revert commit:` and `what runs: nothing; the approval is recorded for a human to act on`.
 - If no such drill works: the other runbook step than in run 3 (disk if run 3 was backup).
 
-Reject it. Expect the same two records as run 3; `received.data.record.action_class` is `propose_pr`
+Reject it. Expect the same three records as run 3; `received.data.record.action_class` is `propose_pr`
 or `runbook_step`. `ssm-commands.json` is an empty list.
 
 Do **not** approve a `propose_pr` in this run set. An approved one ends as
@@ -582,9 +579,10 @@ without a cache (`ReadKillSwitch`), so the order is exact.
 
 ### Notes on the tools while doing the runs
 
-- A rejected proposal has no `decision` record, so `audit_pack.py` attaches no CloudTrail event for
-  it, even though its `CALLS` table names `SendTaskFailure` for `rejected`. That branch cannot be
-  reached by `approve.py`. The proof of a rejection is the outcome `cause`.
+- A rejection never reaches `RecordDecision` (`SendTaskFailure` ends the wait in its `Rejected`
+  catch): `RecordOutcome` writes its `decision` record, from the reason and approver that `approve.py`
+  sent as the cause, and the outcome keeps none of it. So the approver is masked as `<approver>`, and
+  `audit_pack.py` attaches the `SendTaskFailure` call as it attaches `SendTaskSuccess`.
 - `audit_pack.py` masks the account ID, the approver, IAM user names, session names, e-mails, access
   key IDs and long tokens, but **not instance IDs** and not host names in `stdout`. Step 7 above masks
   instance IDs with `tools/redact_ssm_commands.py`; read the `stdout` fields yourself.
@@ -701,7 +699,7 @@ the outcome record shows them:
 | `hash_mismatch` | approved | none | the hash sent, the stored one, and the one rendered now are not all equal | run 7 |
 | `unknown_action_class` | approved | none | the class is neither `runbook_step` nor `propose_pr` | |
 | `propose_pr` | approved | recorded_for_human | an approved `propose_pr` | |
-| `rejected` | rejected | none | `SendTaskFailure` with the error `Rejected`; `cause` has your reason | runs 3, 4 |
+| `rejected` | rejected | none | `SendTaskFailure` with the error `Rejected`; the decision record has your reason | runs 3, 4 |
 | `timeout` | timeout | none | `States.Timeout` on the wait | run 5 |
 | `not_approved` | none | none | `SendTaskSuccess` whose decision is not `approved` (`approve.py` cannot send this) | |
 | `invalid` | none | none | `Validate` refused the input; `problems` lists why. There is no `received` record | |
@@ -719,7 +717,8 @@ you do anything else.
 | approved, dev | 0 received, 1 decision, 2 dry-run, 3 outcome | 4 |
 | approved, wrong hash or switch off | 0 received, 1 decision, 2 outcome | 3 |
 | approved, `propose_pr` | 0 received, 1 decision, 2 for-human, 3 outcome | 4 |
-| rejected or timed out | 0 received, 1 outcome | 2 |
+| rejected | 0 received, 1 decision, 2 outcome | 3 |
+| timed out | 0 received, 1 outcome | 2 |
 | invalid input | 0 outcome | 1 |
 
 ### Commands the workflow sends
