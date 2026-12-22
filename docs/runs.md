@@ -104,7 +104,10 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
      the subscription mail AWS sends. The address never goes into a committed file.
 - [ ] **The approver works on its own.** `$PY tools/approve.py --profile rl-approver list` asks for the
   MFA code (when MFA is on) and prints `no proposal waits for a decision`. That shows the role, the MFA
-  condition and the table read in one command.
+  condition and the table read in one command. `ProfileNotFound` means the block is missing:
+  `terraform.exe output -raw aws_config_snippet` in `bootstrap/` prints every block (it reads the state
+  with the profile `default`); copy `[profile rl-approver]` into the `~/.aws/config` that the venv
+  `python.exe` reads (`%USERPROFILE%\.aws\config`, which WSL sees under `/mnt/c/Users/`).
 - [ ] **After the apply** (reader): `$PY tools/check_ssm_docs.py` (deployed `rl-runbook` equals the
   repository file, default version is the latest, not shared); `$PY tools/check_state_machine.py`;
   `aws.exe stepfunctions describe-state-machine --profile default --region $REGION --state-machine-arn "$SM" --query "{type:type,status:status}"`
@@ -197,6 +200,12 @@ $PY tools/approve.py --profile rl-approver show "$PID"
 evidence, the policy result, the agent's text and, on the last line, `sha256: <64 hex>`. Read it
 with the checklist of `docs/oversight.md` ("The approver's checklist"). Copy the hash from `show`:
 `SHOWN=<paste the 64 digits>`. Do not pipe `show` into `tail`; you must read what you approve.
+
+A proposal is listed only once its execution waits in `WaitForDecision`, about 10 seconds after
+`submitted`; until then `list` prints `no proposal waits for a decision`. Run it again, and never
+decide on a proposal whose `show` you have not read. The wait ends 30 minutes after it starts
+(`TimeoutSeconds` 1800), so do steps 4 and 5 within that time; after it, the run is a timeout with
+no action and has to be repeated.
 
 The status line must say `status: WAITING`, and there must be no line
 `WARNING: this differs from the hash the workflow stored`.
@@ -476,7 +485,11 @@ How to get a dev proposal, in this order of preference:
 
 1. The agent on the cases gateway calls `proposal___submit_proposal` (Brief 7's agent, `rl-triage`
    or `rl-agent`, on a case such as c001 or c011). The origin `dev` comes from the function's
-   `ORIGIN`; check that `list` shows origin `dev` and the ID starts with `dev-`.
+   `ORIGIN`; check that `list` shows origin `dev` and the ID starts with `dev-`. Without the agent,
+   the owner runs `$PY -m agent.propose c001` (Phase 4's tool; owner only, as it starts an
+   `rl-approval` execution through `rl-proposal-dev`). It makes the same call as `rl-triage`, with no
+   model, takes the cases gateway URL from `--endpoint` or `RL_CASES_GATEWAY_URL` and prints the
+   `proposal_id`.
 2. By hand, if the agent cannot call it. A hand-made start skips `rl-proposal-dev`, so the workflow's
    `Validate` checks everything again (schema 2, the rules, the evidence IDs against the case
    index, the execution name). The helper makes the name and the input without AWS:
@@ -586,6 +599,9 @@ without a cache (`ReadKillSwitch`), so the order is exact.
 - `audit_pack.py` masks the account ID, the approver, IAM user names, session names, e-mails, access
   key IDs and long tokens, but **not instance IDs** and not host names in `stdout`. Step 7 above masks
   instance IDs with `tools/redact_ssm_commands.py`; read the `stdout` fields yourself.
+- `agent.propose` computes the ID before its call and the function after it. When the call crosses a
+  10-minute bucket, the report says `same_id_as_computed: false` and `passed: true`; that is expected,
+  use the `proposal_id` of the answer.
 
 ## After the runs
 
