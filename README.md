@@ -95,6 +95,7 @@ its retries or the execution passed its two-hour limit, and there may be no outc
 | `bootstrap/tests/` | Mocked-provider tests and the golden file of every role |
 | `infra/` | The lab's resources: the evidence and artifacts buckets (golden files in `infra/tests/golden/`) and the cases gateway (`gateways.tf`). Its state lives under `project47/`; it is applied from there, never from this repository |
 | `infra/modules/tool-gateway/` | One gateway (`AWS_IAM`, MCP), its Lambda target, the function and its log group; used once per gateway |
+| `infra-agent/` | Root module of Brief 7: the AgentCore runtime `rl_agent` and its endpoint `live`, through `infra/modules/agent-runtime/`. `agent.auto.tfvars` holds the versions as of the port (`live_version = "1"`; the endpoint served version 2 on 2026-12-22). Its state lives under `project47/`; it is applied from there, never from this repository |
 | `gateway/` | The tool schema (`tools.schema.json`), the tool functions (`functions/`), stand-in alert rules and runbooks, and their tests |
 | `rl_common/` | Shared by the tool functions, the agent and the evaluation: proposal schema 2, redaction, the policy table, evidence IDs, tool error bodies |
 | `agent/` | The Brief 5 triage agent on schema 2: Converse loop (`local.py`), evidence tools, answer checks, Bedrock record and replay; the MCP client of the gateways (`mcp_client.py`) |
@@ -111,7 +112,7 @@ its retries or the execution passed its two-hour limit, and there may be no outc
 
 | Role | Who assumes it | May do |
 |---|---|---|
-| `rl-plan` | the owner's read-only user | read what `bootstrap/`, `infra/` and `infra-approval/` manage, read their state; read the audit records under `audit/` (for `tools/audit_pack.py`) |
+| `rl-plan` | the owner's read-only user | read what `bootstrap/`, `infra/`, `infra-agent/` and `infra-approval/` manage, read their state; read the audit records under `audit/` (for `tools/audit_pack.py`) |
 | `rl-apply` | the owner's admin user | create and change the lab's buckets, Lambda functions, gateways, policy engine, policies, log deliveries, kill switch; Brief 8: the state machine, the proposal table, the audit bucket (the only role that may bypass its lock), `rl-runbook`. IAM writes: `iam:PassRole` on `role/rl/*` to Lambda, AgentCore and Step Functions, and `iam:CreateServiceLinkedRole` for `AWSServiceRoleForBedrockAgentCoreRuntimeIdentity` only (`iam:AWSServiceName` = `runtime-identity.bedrock-agentcore.amazonaws.com`, in the managed policy `rl-agent-stack`); nothing else |
 | `rl-triage` | the owner's read-only user | invoke Nova Lite; invoke the cases gateway, nothing else |
 | `rl-operator` | the owner's admin user | invoke the agent's endpoint `live` (never `DEFAULT`) and stop its sessions; read and set the kill switch. Explicit denies (Brief 8): run or change `rl-runbook`, change any association, start, stop, redrive or change `rl-approval`, send a task result, write to or delete from the audit bucket, change its lock or its policy, bypass its lock, delete it |
