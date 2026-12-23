@@ -381,6 +381,7 @@
             "logs:DeleteDeliveryDestination",
             "logs:CreateDelivery",
             "logs:GetDelivery",
+            "logs:UpdateDeliveryConfiguration",
             "logs:DeleteDelivery",
             "logs:TagResource",
             "logs:UntagResource",
