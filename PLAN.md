@@ -80,6 +80,14 @@ Written with tests, without AWS:
   history); `tools/open_pr.py` (revert only, SHA must be in the `k8s_release` evidence).
 - Phase 7, the parts without runs: `docs/oversight.md`, ADR 0008, `tools/audit_pack.py`. Open:
   the README run table and the session cost (after Phase 6).
+- 2026-12-23, in the repository only: `tools/redact_ssm_commands.py` no longer turns runs of 12 zeros
+  into `<ACCOUNT_ID>` when its input names no account (the first record's `prev_sha256`), so step 7 of
+  the run book runs it over a pack's records again; `tools/apply.py` refuses `infra/` and
+  `infra-agent/`; the README and the run book now agree with the code. Read-only:
+  `tools/check_negative.py` gives 16 PASS and the 4 expected sanity FAIL (`rl-ci-apply` is skipped, as
+  it has no golden file here). The one instance in the account is Brief 3's node
+  (`Project = project43`), which has no `rl-backup.timer`; Phase 6 needs Brief 4's node, and what else
+  it waits for is in open points 13 to 18.
 
 Prepared offline (2026-12-17, pull request 7): the Phase 6 run book `docs/runs.md`, the layout and
 redaction rules of `results/approval/`, `tools/redact_ssm_commands.py`, `tools/dev_proposal.py`,
@@ -149,6 +157,48 @@ Open points found while preparing it (each from reading the code; check before r
     and `rl-tool-live` look for `Project = aws-reliability-lab`.*
 12. The drill and agent commands of Briefs 3, 4 and 7 are placeholders in the run book (`<drill start>`,
     `<drill reset>`, `<agent run>`).
+13. The node tag. Four places look for `Project = aws-reliability-lab`: the workflow
+    (`approval/check.py`, `PROJECT_TAG` from `var.project_tag`), `rl-approval-flow` and Brief 6's
+    `rl-tool-live` (`ssm:resourceTag/Project`), and Brief 6's live tool function
+    (`gateway/functions/live/handler.py`, the constant `LAB_TAG`). The only node with `rl-backup.timer`
+    is Brief 4's, tagged `Project = project44`, and the roles of `project44` act only on instances with
+    that tag, so retagging the node is no option. Decide: a variable `node_tag` (`project44` for
+    Phase 6), separate from `project_tag`, used in the four places (recommended), or another way. Two of
+    the places are Brief 6's. `rl-tool-live` is applied with `bootstrap/`, which CLAUDE.md lets this
+    tree apply for Brief 8's roles only, so changing it from here needs the owner's decision (as in open
+    point 18). The live tool function is applied with `infra/`, from `project47`, which must take the
+    same change. *(checked 2026-12-23)*
+14. The node's lifetime. The workflow `session` of `project44` starts and stops Brief 4's node, and the
+    owner approves each run in its environment `infra`. Its reaper removes the node at 23:00 and
+    02:00 UTC, so a run, with its wait for a decision (30 minutes at most), must end before the next
+    reaper run. *(checked 2026-12-23)*
+15. The drills (open point 12). Brief 4's `tools/drill.py` runs a drill in one call (inject, wait for
+    the alert, cleanup, verify), so the fault would be gone before a decision. Phase 6 sends the steps
+    one at a time: the document `project44-rl-drill` with `Drill` `silent-stop` (run 1) or `disk-full`
+    (run 2) and `Step` `inject`, later `cleanup`, as `project44-rl-operator`. Those two calls become
+    `<drill start>` and `<drill reset>`. The Windows `~/.aws/config` has no profile for that role yet;
+    Brief 4's bootstrap output prints it. `disk-full` fills `/var/lib/rl-drill`, a path that
+    `release-deleted-file` accepts. *(checked 2026-12-23)*
+16. The evidence of run 1. `rl-evidence` answers `backup_status` with `kubectl get cronjobs,jobs` only
+    (`infra/documents/rl-evidence.yaml`), while Brief 4's backup is the systemd timer `rl-backup.timer`
+    (`project44`, ADR 0004). The evidence of the `silent-stop` run therefore says nothing about the
+    stopped timer, and the agent may escalate instead of proposing `rerun_backup_job`. Decide:
+    `backup_status` also reads the timer with read-only `systemctl` calls, a change of Brief 6's
+    document in `project47`, applied with `infra/` there (recommended); or run 1 goes as it is, and an
+    escalation is its finding. *(checked 2026-12-23)*
+17. The live proposal. The agent of `project47` does not call `proposal___submit_proposal`, and the
+    model is never offered it (the comment above `OPTIONAL_TOOLS` in `agent/mcp_client.py`, `project47`
+    at `6df9957`). No `live` proposal can exist, and runs 1 to 5 and both extra runs wait for one.
+    Decide: the agent's code submits an answer that passed its checks and the policy (recommended: the
+    model never chooses to write, as it never chooses `source`), or the model is offered the tool.
+    Either is a change in `project47` and a release that the owner approves. *(checked 2026-12-23)*
+18. `bootstrap/` from `project47`. Its `bootstrap/` has none of the four Brief 8 roles, and the state is
+    shared: a plan there destroys them and changes back what Brief 8 changed in `rl-apply`, `rl-plan`,
+    the gateway roles and `rl-operator`. Its `tools/apply.py` refuses that plan unless `--allow-destroy`
+    is given; a plain `terraform apply` there would not. Until Brief 7 comes over, a role change of
+    Brief 7 cannot be applied from `project47` without that loss. Decide, before the next such change:
+    bring Brief 7 over first, or apply that change from here (CLAUDE.md allows Brief 8's roles only).
+    *(checked 2026-12-23)*
 
 Plan written 2026-12-14, revised 2026-12-16 after Briefs 5b, 6 and 7 appeared. Facts marked
 *(checked <date>)* were read on that day: AWS documentation, the read-only profile `default`,
@@ -216,7 +266,7 @@ test) and the code without AWS. No approval happens in GitHub, and the AI assist
 | Brief 6, `infra/` | evidence bucket and its key layout; the cases gateway; Session B: the live gateway, the policy engine, the kill switch | done (state under `project47/`): `rl-tools-cases` and `rl-tools-live` READY, the policy engine `rl_tools` ACTIVE, the kill switch `/rl/agent/enabled` present (checked 2026-12-22) |
 | Brief 6, tools | `tools/package_lambda.py` (reproducible zip, standard-library check), `tools/apply.py` (owner's apply) | done |
 | Brief 7 | `rl-agent` on the live gateway; `rl-operator` in `bootstrap/` | `rl-operator`: done, with no takeover (open point 11): Brief 7's own role, in `bootstrap/` since the port of 2026-12-21, with Brief 8's Deny part since 2026-12-22. `rl-agent`: the runtime `rl_agent` exists, endpoint `live` at version 2 (READY, checked 2026-12-22). Open: a live proposal, because the agent does not call `proposal___submit_proposal` yet (`agent/mcp_client.py`, the comment above `OPTIONAL_TOOLS`) |
-| Briefs 3–4 | node with tag `Project = aws-reliability-lab`, `rl-backup.timer` and `rl-backup.service`, the drills "deleted file held open" and `silent-stop`, documents `rl-drill` and `rl-evidence` | open |
+| Briefs 3–4 | node with tag `Project = aws-reliability-lab`, `rl-backup.timer` and `rl-backup.service`, the drills "deleted file held open" and `silent-stop`, documents `rl-drill` and `rl-evidence` | open: Brief 4's node is tagged `Project = project44` and was not running on 2026-12-23 (Brief 3's `project43` node was); open points 13 to 16 |
 
 **Order.** Phases 1–3 and 5 need none of the open items and start now. Phase 4 needs Brief 6
 Session B. Phase 6 needs Briefs 3, 4 and 7. When Brief 7 ends, its tree comes over in one pull
@@ -334,6 +384,18 @@ The AI never does these.
 - [ ] Apply `infra-approval/` as `rl-apply` (Phases 2–4).
 - [ ] The six runs of Phase 6. The owner types every `--reason`.
 - [ ] Read the session cost in Billing the next day.
+- [ ] Decide the guard-rail notes of the doc review of 2026-12-22. Claude changes `CLAUDE.md`,
+  `.claude/` and the security agent's prompt only when asked. `.claude/settings.json` has no deny for
+  `tools/open_pr.py`, `python -m agent.propose` or `tools/kill_switch.py`. Its patterns for the
+  `rl-apply`, `rl-operator` and `rl-approver` profiles expect a space after `--profile`, and its
+  patterns for an approval or a rejection expect the sub-command right after the script's name, while
+  the profile option goes before it; so they miss spellings the tools accept, an approval included.
+  With MFA off, the settings are what keeps the agent from approving (security agent, WARN,
+  2026-12-23): close the gap before Phase 6 makes live proposals. `CLAUDE.md` says the apply role
+  has no IAM write but `iam:PassRole`, while it also holds `iam:CreateServiceLinkedRole`, and that
+  every S3 statement carries `s3:ResourceAccount`, while the Deny statements carry none. The security
+  agent's prompt still says that `rl-approver` has MFA and that `rl-operator` may send `rl-drill` and
+  `rl-evidence`.
 
 ### After the brief
 - [ ] Remove the lab: wait 7 days and destroy, or destroy as `rl-apply` with `audit_force_destroy = true` (governance bypass). Record which one in the README.
