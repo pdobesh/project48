@@ -85,9 +85,9 @@ Written with tests, without AWS:
   the run book runs it over a pack's records again; `tools/apply.py` refuses `infra/` and
   `infra-agent/`; the README and the run book now agree with the code. Read-only:
   `tools/check_negative.py` gives 16 PASS and the 4 expected sanity FAIL (`rl-ci-apply` is skipped, as
-  it has no golden file here). The one instance in the account is Brief 3's node
-  (`Project = project43`), which has no `rl-backup.timer`; Phase 6 needs Brief 4's node, and what else
-  it waits for is in open points 13 to 18.
+  it has no golden file here). No Brief 4 node ran that day; Brief 3's node (`Project = project43`),
+  which has no `rl-backup.timer`, ran for part of the morning. Phase 6 needs Brief 4's node, and what
+  else it waits for is in open points 13 to 18.
 
 Prepared offline (2026-12-17, pull request 7): the Phase 6 run book `docs/runs.md`, the layout and
 redaction rules of `results/approval/`, `tools/redact_ssm_commands.py`, `tools/dev_proposal.py`,
@@ -157,17 +157,22 @@ Open points found while preparing it (each from reading the code; check before r
     and `rl-tool-live` look for `Project = aws-reliability-lab`.*
 12. The drill and agent commands of Briefs 3, 4 and 7 are placeholders in the run book (`<drill start>`,
     `<drill reset>`, `<agent run>`).
-13. The node tag. Four places look for `Project = aws-reliability-lab`: the workflow
-    (`approval/check.py`, `PROJECT_TAG` from `var.project_tag`), `rl-approval-flow` and Brief 6's
-    `rl-tool-live` (`ssm:resourceTag/Project`), and Brief 6's live tool function
-    (`gateway/functions/live/handler.py`, the constant `LAB_TAG`). The only node with `rl-backup.timer`
-    is Brief 4's, tagged `Project = project44`, and the roles of `project44` act only on instances with
-    that tag, so retagging the node is no option. Decide: a variable `node_tag` (`project44` for
-    Phase 6), separate from `project_tag`, used in the four places (recommended), or another way. Two of
-    the places are Brief 6's. `rl-tool-live` is applied with `bootstrap/`, which CLAUDE.md lets this
-    tree apply for Brief 8's roles only, so changing it from here needs the owner's decision (as in open
-    point 18). The live tool function is applied with `infra/`, from `project47`, which must take the
-    same change. *(checked 2026-12-23)*
+13. The node tag. The write path, the workflow (`approval/check.py`, `PROJECT_TAG` from
+    `var.project_tag`) and `rl-approval-flow` (`ssm:resourceTag/Project`), looks for
+    `Project = aws-reliability-lab`. `project47` step 13 gives the read path a tag of its own,
+    `RlLiveTarget = true`, which the `project43` and `project44` nodes carry during live runs. Pull
+    request #38 brings over its `rl-tool-live` part, with a case in `tools/check_golden.py` that keeps
+    `rl-approval-flow` off a node that only has that tag. The live tool function still finds its
+    targets by `Project = aws-reliability-lab` (`gateway/functions/live/handler.py`, `LAB_TAG`, the same
+    on `project47` main at `ea94ec7`), so until `project47` changes it, a node must carry both tags.
+    The only node with `rl-backup.timer` is Brief 4's, tagged `Project = project44`, and the roles of
+    `project44` act only on instances with that tag. It can get `RlLiveTarget = true`, but not another
+    `Project`, so the live tool reads it only after that change. Decide for the write path: a variable
+    `node_tag` set to `project44`, separate from `project_tag`, for `approval/check.py` and
+    `rl-approval-flow` (recommended: then only Brief 4's node can receive `rl-runbook`), or another way.
+    `RlLiveTarget = true` does not fit there: it marks nodes for reading, Brief 3's included, and two
+    tagged nodes end every run as `no_target` (R5). Both places are Brief 8's and are applied from here;
+    the live tool function is applied with `infra/` from `project47`. *(checked 2026-12-23)*
 14. The node's lifetime. The workflow `session` of `project44` starts and stops Brief 4's node, and the
     owner approves each run in its environment `infra`. Its reaper removes the node at 23:00 and
     02:00 UTC, so a run, with its wait for a decision (30 minutes at most), must end before the next
