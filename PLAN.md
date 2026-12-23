@@ -174,12 +174,13 @@ Open points found while preparing it (each from reading the code; check before r
     function looks for and the tag the role may send to differ.*
     Still open, the read path. `project47` step 13 gives it a tag of its own, `RlLiveTarget = true`,
     which the `project43` and `project44` nodes carry during live runs. Pull request #38 (merged
-    2026-12-23) brought over its `rl-tool-live` part: the role may send only to such nodes, and a case in
-    `tools/check_golden.py` keeps `rl-approval-flow` off a node that has only that tag. The live tool function still finds its
-    targets by `Project = aws-reliability-lab` (`gateway/functions/live/handler.py`, `LAB_TAG`, the same
-    on `project47` main at `ea94ec7`). Once the new `rl-tool-live` policy is applied, it reads neither
-    brief's node until `project47` changes it to look for `RlLiveTarget = true`; the function is applied with
-    `infra/` from there. *(checked 2026-12-23)*
+    2026-12-23) brought over its `rl-tool-live` part: the role may send only to such nodes, and a case
+    in `tools/check_golden.py` keeps `rl-approval-flow` off a node that has only that tag. The live tool
+    function still finds its targets by `Project = aws-reliability-lab`
+    (`gateway/functions/live/handler.py`, `LAB_TAG`, the same on `project47` main at `ea94ec7`). Once
+    the new `rl-tool-live` policy is applied, it reads neither brief's node until `project47` changes
+    it to look for `RlLiveTarget = true`; the function is applied with `infra/` from there.
+    *(checked 2026-12-23)*
 14. The node's lifetime. The workflow `session` of `project44` starts and stops Brief 4's node, and the
     owner approves each run in its environment `infra`. Its reaper removes the node at 23:00 and
     02:00 UTC, so a run, with its wait for a decision (30 minutes at most), must end before the next
@@ -191,6 +192,15 @@ Open points found while preparing it (each from reading the code; check before r
     `<drill start>` and `<drill reset>`. The Windows `~/.aws/config` has no profile for that role yet;
     Brief 4's bootstrap output prints it. `disk-full` fills `/var/lib/rl-drill`, a path that
     `release-deleted-file` accepts. *(checked 2026-12-23)*
+    Prepared (2026-12-23, read only, nothing run): `terraform.exe output -raw operator_aws_config` in
+    `project44/infra/bootstrap` prints the profile block, and the role's trust asks for no MFA. Each step
+    is one command of `project44-rl-drill` on the node tagged `Project = project44`, then a wait for its
+    invocation. `project44-rl-evidence` with `Profile=alerts` shows the alert: `BackupTooOld` fires about
+    16 minutes after the last backup once the timer is stopped, `DrillFilesystemAlmostFull` about two
+    minutes after `disk-full`. `<agent run>` is `tools/triage.py` of `project47` with `--alert`, run by the owner; it
+    records the answer under `results/agent/` and prints no proposal ID (open point 17). The alert names
+    differ: Brief 4 says `BackupTooOld`, the lab's cases say `DatabaseBackupStale`; check which one the
+    agent is given before run 1.
 16. The evidence of run 1. `rl-evidence` answers `backup_status` with `kubectl get cronjobs,jobs` only
     (`infra/documents/rl-evidence.yaml`), while Brief 4's backup is the systemd timer `rl-backup.timer`
     (`project44`, ADR 0004). The evidence of the `silent-stop` run therefore says nothing about the
@@ -198,19 +208,40 @@ Open points found while preparing it (each from reading the code; check before r
     `backup_status` also reads the timer with read-only `systemctl` calls, a change of Brief 6's
     document in `project47`, applied with `infra/` there (recommended); or run 1 goes as it is, and an
     escalation is its finding. *(checked 2026-12-23)*
+    Prepared (2026-12-23, read only): `project47`'s test of the evidence document forbids the string
+    `systemctl ` anywhere in the script (`gateway/tests/test_evidence_document.py`), so the recommended
+    option also loosens that guard; a stricter test would allow only one `systemctl show` helper with a
+    fixed property list. A stopped timer may be unloaded, so the signal is `ActiveState=inactive` with
+    `UnitFileState=enabled`, not the time of the last run. The change is not enough on its own: the live
+    tool must first read Brief 4's node (open point 13), and the run book of `backup_stale` describes a
+    CronJob, so the agent may still escalate.
 17. The live proposal. The agent of `project47` does not call `proposal___submit_proposal`, and the
     model is never offered it (the comment above `OPTIONAL_TOOLS` in `agent/mcp_client.py`, `project47`
     at `6df9957`). No `live` proposal can exist, and runs 1 to 5 and both extra runs wait for one.
     Decide: the agent's code submits an answer that passed its checks and the policy (recommended: the
     model never chooses to write, as it never chooses `source`), or the model is offered the tool.
     Either is a change in `project47` and a release that the owner approves. *(checked 2026-12-23)*
-18. `bootstrap/` from `project47`. Its `bootstrap/` has none of the four Brief 8 roles, and the state is
-    shared: a plan there destroys them and changes back what Brief 8 changed in `rl-apply`, `rl-plan`,
-    the gateway roles and `rl-operator`. Its `tools/apply.py` refuses that plan unless `--allow-destroy`
-    is given; a plain `terraform apply` there would not. Until Brief 7 comes over, a role change of
-    Brief 7 cannot be applied from `project47` without that loss. Decide, before the next such change:
-    bring Brief 7 over first, or apply that change from here (CLAUDE.md allows Brief 8's roles only).
-    *(checked 2026-12-23)*
+    Prepared (2026-12-23, read only, design only): the call belongs in `agent/runtime_app.py` after the
+    triage returns (not in `agent/core.py`, so local and replay runs never submit), only when the answer
+    has no violation and its class is `runbook_step` or `propose_pr`. It sends the checked fields, leaves
+    out empty ones and never sends an origin. A refusal or a timeout is recorded beside the triage,
+    never raised. Two questions for the owner: submit only when the operator asks for it in the call
+    (recommended: otherwise drill and kill-switch runs fill the limit of three open requests), and
+    accept that the gateway's application log keeps the request, the agent's `summary` included, for
+    7 days (it conflicts with the live check O2 as written).
+18. `bootstrap/` from `project47`. Its `bootstrap/` has none of the four Brief 8 roles, and the
+    state is shared: a plan there destroys them and changes back what Brief 8 changed in `rl-apply`,
+    `rl-plan`, the gateway roles and `rl-operator`, and the `project47` step 13 port in
+    `rl-tool-live`. Its `tools/apply.py` refuses that plan unless `--allow-destroy` is given; a
+    plain `terraform apply` there would not. Until Brief 7 comes over, a role change of Brief 7
+    cannot be applied from `project47` without that loss. Decide, before the next such change: bring
+    Brief 7 over first, or apply that change from here (CLAUDE.md allows Brief 8's roles only).
+    *(checked 2026-12-23)* Compared on 2026-12-23 (`project47` `origin/main` at `ea94ec7`): the templates
+    and golden files of `rl-apply`, `rl-plan`, `rl-gateway-cases`, `rl-gateway-live`, `rl-operator` and
+    `rl-tool-live` (pull request #38) differ, and the four Brief 8 roles exist here only; `project47`
+    has nothing that this tree lacks. The destroy refusal does not catch the in-place changes of the six shared roles. The simplest
+    option is to apply `bootstrap/` only from here until Brief 7 comes over, with each Brief 7 role
+    change brought over first; it needs a wider rule in CLAUDE.md, which is the owner's.
 
 Plan written 2026-12-14, revised 2026-12-16 after Briefs 5b, 6 and 7 appeared. Facts marked
 *(checked <date>)* were read on that day: AWS documentation, the read-only profile `default`,
