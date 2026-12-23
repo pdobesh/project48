@@ -51,7 +51,7 @@ Who does what in this file:
 | agent | `rl-agent` through the live gateway, or `rl-triage`/`rl-agent` through the cases gateway (dev), calling the tool `proposal___submit_proposal`. Its Brief 7 run command is written `<agent run>` below. |
 | operator | the owner, starting or resetting a drill (the commands of Brief 3 or 4, written `<drill start>` and `<drill reset>`). Not as `rl-operator`: that role sends no command (it may invoke the endpoint `live` and set the kill switch; the rest of its policy is Brief 8's denies). The drill documents are `project43-rl-drill` (Brief 3) and `project44-rl-drill` (Brief 4), sent by `project43-rl-operator` and `project44-rl-operator`. Which node, and so which brief's drills, Phase 6 uses is still the owner's decision (the node tag; PLAN.md, open point 11). |
 | approver | the owner, `tools/approve.py` with the profile `rl-approver` (MFA code under 15 minutes old, unless `approver_require_mfa` is false). |
-| owner (admin) | the owner with `tf-admin` or `rl-apply`: applies, the kill switch, a hand-made `start-execution`. |
+| owner (admin) | the owner with `tf-admin` (applies of `bootstrap/`; a hand-made `start-execution`, which the apply role may not do: PLAN.md, open point 10) or with `rl-apply` (applies of `infra-approval/`; the kill switch). |
 | reader | any read-only command with `--profile default` (what Claude can also run). |
 
 `--profile` is an option of `approve.py` itself and goes before the sub-command:
@@ -87,9 +87,12 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
   from `project47`, which shares the state and lacks Brief 8's part: stop and find out what changed.
   If it destroys anything, stop and find out why; never pass `--allow-destroy` to get through.
 - [ ] **Apply order: bootstrap, then infra-approval.**
-  1. `$PY tools/apply.py bootstrap` (as `tf-admin`; it asks you to type `apply`). It prints the
-     `~/.aws/config` blocks: add `[profile rl-approver]` (with `mfa_serial` when MFA is on), and check `rl-plan` and
-     `rl-operator`.
+  1. `$PY tools/apply.py bootstrap` (as `tf-admin`; it asks you to type `apply`). After an apply it
+     prints the `~/.aws/config` blocks: add `[profile rl-approver]` (with `mfa_serial` when MFA is on),
+     and check `rl-plan` and `rl-operator`. With `Nothing to apply.` it stops before that and prints no
+     blocks; `[profile rl-approver]` has been in `~/.aws/config` since 2026-12-22 (PLAN.md, section 4).
+     To print the blocks anyway: `terraform.exe output -raw aws_config_snippet` in `bootstrap/` (it
+     reads the state with the profile `default`, as in "The approver works on its own" below).
   2. Package: `$PY tools/package_lambda.py approval` and `$PY tools/package_lambda.py proposal`
      (Linux zips are the reproducible ones; the script prints the hash). `rl_common/case_index.json`
      is built by the same script from `cases/`.
@@ -789,5 +792,6 @@ sends it, and only from `rl-approval`.
 | execution status `FAILED` or `TIMED_OUT` | the workflow itself broke (the one-state Catch missed it) or ran over 7200 s | read the history; this is a finding for PLAN.md section 10 |
 | `audit_pack.py` prints `FAIL ... prev_sha256` or `... versions` | the chain or the bucket does not hold | do not publish the pack; this is the finding the audit exists for |
 | `audit_pack.py`: `no audit records` | wrong `--date` (UTC), or a record function failed | drop `--date`; check the Lambda logs |
+| `audit_pack.py`: `cannot build the pack: ... survived redaction` (exit 2) | a record holds the account ID, a full instance ID or an IPv4 address in a shape the masks miss; nothing was written | do not copy the record by hand; give the mask in `tools/audit_pack.py` that shape, with a test, in a pull request, then build the pack again |
 | pack has no `cloudtrail-approval.json` for an approval | CloudTrail had not delivered it, or two matching calls | wait and run the pack again; the summary says which |
 | `redact_ssm_commands.py` exits 1 | an identifier survived | read what it says; fix the cause, do not loosen the check |
