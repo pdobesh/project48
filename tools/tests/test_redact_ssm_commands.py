@@ -10,12 +10,14 @@ from pathlib import Path
 import pytest
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
+import audit_pack  # noqa: E402
 import redact_ssm_commands as tool  # noqa: E402
 
 ACCOUNT = "111122223333"
 INSTANCE = "i-0123456789abcdef0"
 PID = "live-0123456789abcdef0123456789abcdef"
 OTHER = "dev-fedcba9876543210fedcba9876543210"
+ZERO = "0" * 64  # rl_common.audit.ZERO: the prev_sha256 of the first record
 
 
 def command(mode: str, comment: str = PID, step: str = "restart-backup-timer") -> dict:
@@ -121,6 +123,37 @@ def test_a_hash_that_holds_twelve_digits_is_not_an_account():
     digest = "ab" + "123456789012" + "cd" * 25
     code, out, _ = run({"prev_sha256": digest, "note": "kept"})
     assert code == 0 and digest in out
+
+
+def test_zero_hashes_stay_when_no_account_is_found():
+    # The first record's prev_sha256 and run 7's typed hash (docs/runs.md): a 12-digit stand-in for
+    # the account used to turn each run of 12 zeros into <ACCOUNT_ID>.
+    document = {"seq": 0, "prev_sha256": ZERO, "data": {"shown_sha256": ZERO}}
+    code, out, _ = run(document)
+    assert code == 0
+    assert json.loads(out) == document and "<ACCOUNT_ID>" not in out
+
+
+def test_a_record_of_the_audit_pack_passes_the_second_pass_unchanged():
+    # docs/runs.md, step 7: the record has been redacted by audit_pack.py already, so no account is found.
+    record = {
+        "seq": 0,
+        "state": "received",
+        "prev_sha256": ZERO,
+        "execution_arn": f"arn:aws:states:eu-north-1:{ACCOUNT}:execution:rl-approval:{PID}",
+        "data": {"instance_id": INSTANCE, "stdout": "host ip-10-0-1-23.eu-north-1.compute.internal: ok"},
+    }
+    packed = audit_pack.redact(json.dumps(record).encode("utf-8"), ACCOUNT)
+    code, out, _ = run(json.loads(packed))
+    assert code == 0 and out == packed
+
+
+def test_the_second_pass_masks_an_account_in_another_arn_and_keeps_the_zeros():
+    other_account = "999988887777"
+    document = {"prev_sha256": ZERO, "data": {"stdout": f"role arn:aws:iam::{other_account}:role/x"}}
+    code, out, _ = run(document)
+    assert code == 0 and other_account not in out
+    assert json.loads(out)["prev_sha256"] == ZERO
 
 
 def test_proposal_filter_keeps_only_its_commands():

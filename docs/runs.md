@@ -258,15 +258,21 @@ Leave it out when MFA is on. Then:
 ```bash
 P=audit-pack-$PID
 mkdir -p "$RUN/records"
+rm -f "$RUN"/records/*.json   # the records of an earlier attempt
 [ -f "$P/cloudtrail-approval.json" ] && cp "$P/cloudtrail-approval.json" "$RUN/"
-# The pack's records are masked already: audit_pack.py keeps an instance ID as i-<last 4>, writes
-# <host> and <ip> for host names and IPv4 addresses, and exits 2 without writing if the account ID, a
-# longer instance ID or an IPv4 address survives. Copy them as they are. Do not run
-# redact_ssm_commands.py over them: it turns each run of 12 zeros into <ACCOUNT_ID>, as in the first
-# record's prev_sha256 and run 7's zero hash. audit_pack.py masks only this account's ID: another
-# 12-digit number (an account in command output or in --reason) stays, so the grep checks of
-# results/approval/README.md must pass before anything is committed.
-cp "$P"/records/*.json "$RUN/records/"
+# The pack's records are masked already: audit_pack.py masks this account's ID, keeps an instance ID
+# as i-<last 4>, writes <host> and <ip> for host names and IPv4 addresses, and exits 2 without
+# writing if one of them survives. It knows no other account: a second pass with
+# redact_ssm_commands.py masks an account ID found in another ARN and fails on another 12-digit
+# number (an account in command output or in --reason), unless a digit or a letter a-f touches it
+# or it is in a UUID. It prints "0 commands (none)" for a record. A record that fails is not
+# written and the loop stops there, but the rest of the block still runs: the "records:" line must
+# show the same number twice.
+for f in "$P"/records/*.json; do
+  $PY tools/redact_ssm_commands.py "$f" --out "$RUN/records/$(basename "$f")" \
+    || { echo "NOT MASKED: $f (stop, and look at it before anything is committed)"; break; }
+done
+echo "records: $(ls "$P"/records/*.json | wc -l) in the pack, $(ls "$RUN"/records/*.json 2>/dev/null | wc -l) written"
 # the SSM history of this proposal only (an empty list is the proof that nothing ran):
 aws.exe ssm list-commands --profile default --region $REGION \
   --filters key=DocumentName,value=rl-runbook \
@@ -614,8 +620,12 @@ without a cache (`ReadKillSwitch`), so the order is exact.
   key IDs and long tokens. It also keeps an instance ID only as `i-<last 4>` (PLAN.md, open point 3)
   and, in any text, writes an EC2 host name (`ip-<a>-<b>-<c>-<d>...`) as `<host>` and an IPv4 address
   as `<ip>`. If the account ID, a longer instance ID or an IPv4 address survives, it exits 2 and
-  writes nothing. So step 7 copies the pack's records as they are; read the `stdout` fields yourself
-  all the same.
+  writes nothing. Step 7 still runs `redact_ssm_commands.py` over each record, as a second check for
+  another account's ID and another 12-digit number (not one inside a hash or a UUID); read the
+  `stdout` fields yourself all the same.
+- `redact_ssm_commands.py` replaces no digits when its input names no account, as a pack's record
+  does (`<ACCOUNT_ID>` already): the 64 zeros of the first record's `prev_sha256` and of run 7's
+  typed hash stay as they are. Until 2026-12-23 it turned each run of 12 zeros into `<ACCOUNT_ID>`.
 - `agent.propose` computes the ID before its call and the function after it. When the call crosses a
   10-minute bucket, the report says `same_id_as_computed: false` and `passed: true`; that is expected,
   use the `proposal_id` of the answer.

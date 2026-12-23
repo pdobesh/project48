@@ -185,10 +185,15 @@ def key_problems(records: list[Record], proposal_id: str) -> list[str]:
     return found
 
 
-def redact(body: bytes, account: str) -> str:
+def redact(body: bytes, account: str | None) -> str:
     """A record for a public repository: no account ID, no approver identity, no IAM user name, no
     full instance ID, no host name or IP address (the dry-run, execute and verify records carry the
-    instance ID and the command output)."""
+    instance ID and the command output).
+
+    With account None (tools/redact_ssm_commands.py, for an input that names no account) every rule
+    runs but the account's, and no digits are replaced: the 64 zeros of the first record's
+    prev_sha256 stay as they are. That caller fails on a 12-digit number that is left (not one
+    inside a hash or a UUID)."""
     document = json.loads(body)
 
     def walk(node: object) -> object:
@@ -207,11 +212,11 @@ def redact(body: bytes, account: str) -> str:
             node = INSTANCE.sub(lambda m: "i-" + m.group(1)[-4:], node)
             node = HOST.sub("<host>", node)
             node = IPV4.sub("<ip>", node)
-            return node.replace(account, "<ACCOUNT_ID>")
+            return node if account is None else node.replace(account, "<ACCOUNT_ID>")
         return node
 
     text = json.dumps(walk(document), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
-    if account in text:
+    if account is not None and account in text:
         raise ReadError("the account ID survived redaction")
     if LEFTOVER.search(text):
         raise ReadError("an instance ID or an IPv4 address survived redaction")
