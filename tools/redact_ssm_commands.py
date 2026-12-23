@@ -10,21 +10,26 @@ Reads the JSON of `aws ssm list-commands` (or `list-command-invocations`, or an 
 from a file or from stdin ("-", the default) and writes a redacted copy:
 
   - the account ID becomes <ACCOUNT_ID> (every 12-digit account found in an ARN or a bucket name,
-    and every --account given);
+    and every --account given); with none found, no digits are replaced;
   - an instance ID is kept only as i-<last 4 characters>;
   - an IAM user name becomes <user>, a role session name <session>, an e-mail address <email>, an
-    access key ID <access-key-id>, a run of 100 or more token characters <long-token>
-    (tools/audit_pack.py redact(), the same rules as for the audit records);
+    access key ID <access-key-id>, a run of 100 or more token characters <long-token>, an EC2 host
+    name <host>, an IPv4 address <ip> (tools/audit_pack.py redact(), the same rules as for the
+    audit records);
   - command output (Output, StandardOutputContent, StandardErrorContent and their URLs, and the S3
     bucket and prefix of the output) is dropped: the value becomes "<dropped>". The output of each
     step is in the audit record, which has been through audit_pack.py.
+
+docs/runs.md, step 7, also runs it over each record of an audit pack, as a second check: it masks an
+account ID found in another ARN and fails on another 12-digit number, unless a digit or a letter a-f
+touches it (as in a hash) or it is in a UUID.
 
 --proposal <id> keeps only the entries whose Comment is that proposal ID (the workflow sends every
 command with Comment = proposal ID). A run that sent no command gives an empty list: that is the
 proof that nothing was executed. The summary on stderr counts the commands by Mode.
 
-It fails, writes nothing and exits 1 if a 12-digit number, an account ID given with --account, or
-an instance ID with more than 4 characters is left. Exit 2: the input is not JSON.
+It fails, writes nothing and exits 1 if a 12-digit number, an account ID given with --account, an
+instance ID with more than 4 characters or an IPv4 address is left. Exit 2: the input is not JSON.
 """
 
 from __future__ import annotations
@@ -97,11 +102,12 @@ def redact_document(document: object, accounts: list[str]) -> str:
     """The redacted text. Raises Leftover if an identifier survives."""
     text = json.dumps(keep_instance(document), ensure_ascii=False)
     found = accounts_in(text, accounts)
-    for account in found:
+    # No account found (a record of audit_pack.py holds <ACCOUNT_ID> already): the other rules still
+    # run, and no digits are replaced. A 12-digit stand-in for the account would turn each run of 12
+    # zeros into <ACCOUNT_ID>, such as the first record's prev_sha256. The checks below still fail
+    # on a 12-digit number that is left (TWELVE_DIGITS: not one inside a hash or a UUID).
+    for account in found or [None]:
         text = audit_pack.redact(text.encode("utf-8"), account)
-    if not found:
-        # No account to remove: still run the other rules (user, session, e-mail, key, token).
-        text = audit_pack.redact(text.encode("utf-8"), "000000000000")
     for account in accounts:
         if account in text:
             raise Leftover("an account ID given with --account survived")

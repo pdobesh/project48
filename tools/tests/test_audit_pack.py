@@ -354,3 +354,16 @@ def test_an_instance_id_of_an_unknown_length_stops_the_redaction():
     record = {"seq": 2, "state": "dry-run", "data": {"stdout": "on i-0123456789ab"}}
     with pytest.raises(audit_pack.ReadError, match="instance ID or an IPv4 address"):
         audit_pack.redact(json.dumps(record).encode(), ACCOUNT)
+
+
+def test_redaction_without_an_account_runs_every_other_rule_and_replaces_no_digits():
+    # tools/redact_ssm_commands.py, for an input that names no account; it fails on 12 digits itself.
+    record = {
+        "seq": 0,
+        "prev_sha256": audit.ZERO,
+        "data": {"stdout": "on i-0123456789abcdef0 at 10.0.1.23", "by": f"arn:aws:iam::{ACCOUNT}:user/someone"},
+    }
+    data = json.loads(audit_pack.redact(json.dumps(record).encode(), None))
+    assert data["prev_sha256"] == audit.ZERO
+    assert data["data"]["stdout"] == "on i-def0 at <ip>"
+    assert data["data"]["by"] == f"arn:aws:iam::{ACCOUNT}:user/<user>"
