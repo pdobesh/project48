@@ -10,9 +10,25 @@ variable "region" {
 }
 
 variable "project_tag" {
-  description = "Value of the Project tag. The workflow runs rl-runbook only on the one running instance with this tag (decision R5)."
+  description = "Value of the Project tag on this root's resources."
   type        = string
   default     = "aws-reliability-lab"
+}
+
+variable "node_tag" {
+  description = "Value of the Project tag of the node the workflow runs rl-runbook on: the one running instance with this tag (decision R5). Brief 4's node, the one with rl-backup.timer (PLAN.md, open point 13). Must match node_tag in bootstrap/."
+  type        = string
+  default     = "project44"
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{0,62}$", var.node_tag))
+    error_message = "node_tag is one Project tag value: lower-case letters, digits and hyphens."
+  }
+
+  validation {
+    condition     = var.node_tag != var.project_tag
+    error_message = "node_tag names Brief 4's node, not the lab's resource tag (PLAN.md, open point 13)."
+  }
 }
 
 variable "approval_timeout_seconds" {

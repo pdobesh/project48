@@ -180,6 +180,12 @@ run "functions_follow_the_zip_layout" {
     error_message = "check reads the Brief 6 kill switch; record writes to the audit bucket."
   }
 
+  # PLAN.md open point 13: the target is Brief 4's node, by node_tag, never the Project tag of this root.
+  assert {
+    condition     = output.approval_documents.functions["check"].environment.NODE_TAG == "project44" && !contains(keys(output.approval_documents.functions["check"].environment), "PROJECT_TAG")
+    error_message = "check looks for the node by NODE_TAG = node_tag (project44), and has no PROJECT_TAG."
+  }
+
   assert {
     condition     = output.approval_documents.table.name == "rl-proposals" && output.approval_documents.table.hash_key == "proposal_id" && output.approval_documents.table.billing == "PAY_PER_REQUEST"
     error_message = "The proposal table: rl-proposals, key proposal_id, on demand."
@@ -276,6 +282,26 @@ run "rejects_a_malformed_mail_address" {
   }
 
   expect_failures = [var.approval_notify_email]
+}
+
+run "rejects_a_node_tag_with_upper_case" {
+  command = plan
+
+  variables {
+    node_tag = "Project44"
+  }
+
+  expect_failures = [var.node_tag]
+}
+
+run "rejects_the_lab_tag_as_node_tag" {
+  command = plan
+
+  variables {
+    node_tag = "aws-reliability-lab"
+  }
+
+  expect_failures = [var.node_tag]
 }
 
 

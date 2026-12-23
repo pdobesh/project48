@@ -367,17 +367,18 @@ run "dangerous_actions_stay_where_they_belong" {
   }
 
   # Brief 8, CLAUDE.md: only rl-approval-flow may send rl-runbook, and it may send nothing else:
-  # one statement on the document, one on the lab's tagged instances.
+  # one statement on the document, one on the instances tagged as Brief 4's node (node_tag,
+  # PLAN.md open point 13).
   assert {
     condition = alltrue(flatten([
       for name, policy in output.role_documents["rl-approval-flow"].inline_policies : [
         for s in policy.Statement :
         flatten([s.Resource]) == ["arn:aws:ssm:eu-north-1:111122223333:document/rl-runbook"] ||
-        (flatten([s.Resource]) == ["arn:aws:ec2:eu-north-1:111122223333:instance/*"] && try(s.Condition.StringEquals["ssm:resourceTag/Project"], "") == "aws-reliability-lab")
+        (flatten([s.Resource]) == ["arn:aws:ec2:eu-north-1:111122223333:instance/*"] && jsonencode(s.Condition) == jsonencode({ StringEquals = { "ssm:resourceTag/Project" = "project44" } }))
         if contains(flatten([try(s.Action, [])]), "ssm:SendCommand")
       ]
     ]))
-    error_message = "rl-approval-flow sends rl-runbook only, and only to instances tagged Project = aws-reliability-lab."
+    error_message = "rl-approval-flow sends rl-runbook only, and only to instances tagged Project = project44 (node_tag)."
   }
 
   # No other role that may send a command (rl-tool-live, when Brief 6 Session B comes over) may name
@@ -914,6 +915,22 @@ run "rejects_empty_admin_list" {
     apply_principal_arns = []
   }
   expect_failures = [var.apply_principal_arns]
+}
+
+run "rejects_a_node_tag_with_upper_case" {
+  command = plan
+  variables {
+    node_tag = "Project44"
+  }
+  expect_failures = [var.node_tag]
+}
+
+run "rejects_the_lab_tag_as_node_tag" {
+  command = plan
+  variables {
+    node_tag = "aws-reliability-lab"
+  }
+  expect_failures = [var.node_tag]
 }
 
 run "rejects_a_runtime_name_with_a_hyphen" {

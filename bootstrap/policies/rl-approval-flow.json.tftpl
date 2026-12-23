@@ -19,13 +19,13 @@
       "Resource": "arn:${partition}:ssm:${region}:${account_id}:document/rl-runbook"
     },
     {
-      "Sid": "SendOnlyToLabInstances",
+      "Sid": "SendOnlyToTheNode",
       "Effect": "Allow",
       "Action": "ssm:SendCommand",
       "Resource": "arn:${partition}:ec2:${region}:${account_id}:instance/*",
       "Condition": {
         "StringEquals": {
-          "ssm:resourceTag/Project": "${project_tag}"
+          "ssm:resourceTag/Project": "${node_tag}"
         }
       }
     },

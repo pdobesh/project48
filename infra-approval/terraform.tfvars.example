@@ -4,6 +4,10 @@
 # confirmation message to this address.
 # approval_notify_email = "you@example.com"
 
+# The node that may receive rl-runbook, by its Project tag (default project44, Brief 4's node). Keep it
+# equal to node_tag in bootstrap/, which sets the same condition in rl-approval-flow.
+# node_tag = "project44"
+
 # Run 5 of Phase 6 only: a short wait for the timeout run, then remove the line again.
 # approval_timeout_seconds = 120
 

@@ -23,5 +23,6 @@ approver_mfa_serial     = "arn:aws:iam::<ACCOUNT_ID>:mfa/<your-mfa-device>"
 # region               = "eu-north-1"
 # model_id             = "amazon.nova-lite-v1:0"
 # project_tag          = "aws-reliability-lab"
+# node_tag             = "project44"        # the node that may receive rl-runbook; as in infra-approval/
 # reader_source_profile = "default"
 # apply_source_profile  = "tf-admin"

@@ -26,12 +26,12 @@
           "Action": "ssm:SendCommand",
           "Condition": {
             "StringEquals": {
-              "ssm:resourceTag/Project": "aws-reliability-lab"
+              "ssm:resourceTag/Project": "project44"
             }
           },
           "Effect": "Allow",
           "Resource": "arn:aws:ec2:eu-north-1:111122223333:instance/*",
-          "Sid": "SendOnlyToLabInstances"
+          "Sid": "SendOnlyToTheNode"
         },
         {
           "Action": "ssm:GetCommandInvocation",

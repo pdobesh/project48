@@ -211,6 +211,25 @@ def test_resolve_target_needs_exactly_one_instance(cloud, ids, error, found):
         assert result["instance_id"] == ids[0]
 
 
+@pytest.mark.parametrize("value", [None, "", "Project44", "project44 ", "aws-reliability-lab,project43"])
+def test_resolve_target_without_a_valid_node_tag_finds_nothing(cloud, monkeypatch, value):
+    # Fail closed: without the tag of Brief 4's node there is no target, and EC2 is not asked.
+    if value is None:
+        monkeypatch.delenv("NODE_TAG")
+    else:
+        monkeypatch.setenv("NODE_TAG", value)
+    calls: list[str] = []
+
+    class NoEC2:
+        def get_paginator(self, name):
+            calls.append(name)
+            raise AssertionError("EC2 must not be asked")
+
+    cloud["ec2"] = NoEC2()
+    assert check.lambda_handler({"op": "resolve_target"}, CTX) == {"found": False, "count": 0, "reason": "no_node_tag"}
+    assert calls == []
+
+
 def test_check_refuses_an_unknown_op(cloud):
     with pytest.raises(ValueError):
         check.lambda_handler({"op": "execute"}, CTX)

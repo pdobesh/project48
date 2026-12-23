@@ -37,6 +37,7 @@ locals {
     account_id      = local.account_id
     model_id        = var.model_id
     project_tag     = var.project_tag
+    node_tag        = var.node_tag
     state_bucket    = var.state_bucket != "" ? var.state_bucket : "tfstate-${local.account_id}-${var.region}"
     state_prefix    = "project47"
     evidence_bucket = "rl-evidence-${local.account_id}-${var.region}"

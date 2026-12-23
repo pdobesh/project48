@@ -7,9 +7,11 @@ comments, so the reasons live here. The rendered result for account `11112222333
 Placeholders, and nothing else: `${partition}`, `${region}`, `${account_id}`, `${model_id}`,
 `${project_tag}`, `${state_bucket}`, `${state_prefix}`, `${evidence_bucket}`, `${approval_state_key}`,
 `${state_machine}`, `${proposal_table}`, `${audit_bucket}`, `${approval_topic}`, `${agent_runtime}`,
-`${agent_state}`, `${plans_prefix}`, `${artifacts_bucket}`. The five from `${approval_state_key}` to
-`${approval_topic}` are Brief 8's (PLAN.md, decision G2); `${approval_state_key}` is
-`project48/infra-approval`, so it does not follow `${state_prefix}` either. The last three are
+`${agent_state}`, `${plans_prefix}`, `${artifacts_bucket}`, `${node_tag}`. The five from
+`${approval_state_key}` to `${approval_topic}` are Brief 8's (PLAN.md, decision G2);
+`${approval_state_key}` is `project48/infra-approval`, so it does not follow `${state_prefix}` either.
+`${node_tag}` is Brief 8's too: the `Project` tag of the one node `rl-approval-flow` may send
+`rl-runbook` to (PLAN.md, open point 13). The three before it are
 Brief 7's own keys (`project47/…`); they do not follow `${state_prefix}`, which is `project47` since
 the state move.
 
@@ -63,8 +65,9 @@ same script.
 | `gateway/${*}`, `policy-engine/${*}` (`rl-apply`, `TagResource` only) | the create-time placeholder ARN, nothing else | `CreateGateway` and `CreatePolicyEngine` with tags check `TagResource` on `gateway/*` or `policy-engine/*` before the resource has an ID (first `infra/` applies of A5 and B3). `${*}` is IAM's literal asterisk; a plain `*` would match every gateway or engine in the account. The statements require `Project = aws-reliability-lab` and allow only the lab's three tag keys. |
 | `function:rl-*`, `role/rl/*`, `parameter/rl/agent/enabled`, `parameter/rl/agent/gateway-url`, `parameter/rl/agent/cases-gateway-url`, `document/rl-evidence` | lab resources by name | Names are fixed in `infra/`. The two URL parameters hold the two gateways' MCP endpoints; `infra-agent/` reads both and the runtime's `selfcheck` mode (A8) uses the cases one for rows 17 and 18. `rl-apply` manages them; the plan roles and `rl-ci-agent-deploy` only read them. |
 | `rl-*-<account>-<region>` (S3) | `rl-evidence-…`, `rl-artifacts-…` | Bucket ARNs carry no account; the name does. |
+| `ec2:…:instance/*` with `ssm:resourceTag/Project = ${node_tag}` (`rl-approval-flow`) | Brief 4's node | `rl-approval-flow` sends `rl-runbook` by tag, as `rl-tool-live` sends its document. The instance ID comes from `approval/check.py` after the decision; the tag keeps every other instance out of reach (PLAN.md, open point 13). |
 | `delivery:*` | every log delivery in the region | Delivery IDs are random; sources and destinations are named `rl-*`. |
-| `ec2:…:instance/*` with `ssm:resourceTag/RlLiveTarget` | the nodes that take part in live triage | `rl-tool-live` sends its command by tag; `SendCommand` authorizes the document and every target instance. The tag is not `Project`: the nodes of `project43` and `project44` keep their own value there, which their roles and tools rely on, and Brief 8 sends a document that writes to `Project = aws-reliability-lab`. The document statement has no tag condition, because a document carries no such tag. |
+| `ec2:…:instance/*` with `ssm:resourceTag/RlLiveTarget` | the nodes that take part in live triage | `rl-tool-live` sends its command by tag; `SendCommand` authorizes the document and every target instance. The tag is not `Project`: the nodes of `project43` and `project44` keep their own value there, which their roles and tools rely on, and Brief 8 sends a document that writes only to `Project = ${node_tag}`. The document statement has no tag condition, because a document carries no such tag. |
 | `runtime/rl_agent-*`, `log-group:/aws/bedrock-agentcore/runtimes/rl_agent-*` | the Brief 7 agent runtime, its endpoints, its log groups | Runtime IDs are `<name>-<10 characters>`; names allow no hyphen (`[a-zA-Z][a-zA-Z0-9_]{0,47}`, CreateAgentRuntime API reference). The name is `var.agent_runtime_name`. IAM's `*` also matches `/`, so `runtime/rl_agent-*` covers the endpoint ARNs `runtime/<id>/runtime-endpoint/<name>` too: right for the roles that manage the runtime. |
 | `runtime/rl_agent-??????????` | the runtime ARN only | The operator part (`rl-operator-agent`) may invoke the runtime and its endpoint `live`, never `DEFAULT`. `InvokeAgentRuntime` is checked on both ARNs, so the runtime ARN is written with ten `?`, which cannot match an endpoint ARN. |
 | `runtime/${*}` (written `$${*}` in the template) | the create-time placeholder | As `gateway/${*}`: `CreateAgentRuntime` with tags checks `TagResource` before the runtime has an ID. It also creates the `DEFAULT` endpoint and checks `CreateAgentRuntimeEndpoint` on the same placeholder (first `infra-agent/` apply, 2026-12-18): that one action is allowed there, with no tag condition because it carries no tags. |
@@ -116,7 +119,7 @@ Brief 8 adds four, also without a resource type, and gives `ssm:GetCommandInvoca
 `rl-approval-flow` as well:
 
 - `ec2:DescribeInstances` (`rl-approval-fn`): the function looks up the one running instance tagged
-  `Project`.
+  `Project = ${node_tag}`.
 - `states:SendTaskSuccess`, `states:SendTaskFailure` (`rl-approver`): the role's trust is the control.
   `rl-operator` denies both on `"*"`.
 - `states:ValidateStateMachineDefinition` (`rl-apply`): the AWS provider calls it before it creates a

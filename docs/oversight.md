@@ -29,7 +29,7 @@ Three independent controls keep it that way:
 
 | Control | What it stops | Where it is checked |
 |---|---|---|
-| IAM | The agent, the triage role and the Brief 8 function roles (`rl-approval-fn`, `rl-proposal-fn`) cannot send a command or answer a task token. Brief 6's live tool role `rl-tool-live` sends only the document `rl-evidence`. Only `rl-approval-flow` may send `rl-runbook`, only to instances tagged `Project`. | `bootstrap/tests/roles.tftest.hcl` and the golden files, on every pull request |
+| IAM | The agent, the triage role and the Brief 8 function roles (`rl-approval-fn`, `rl-proposal-fn`) cannot send a command or answer a task token. Brief 6's live tool role `rl-tool-live` sends only the document `rl-evidence`. Only `rl-approval-flow` may send `rl-runbook`, only to instances tagged `Project = project44` (`node_tag`, Brief 4's node). | `bootstrap/tests/roles.tftest.hcl` and the golden files, on every pull request |
 | The workflow's shape | `SendExecute` is reachable only through every gate listed below. | `approval/tests/test_state_machine_graph.py`, with 26 mutations that must fail |
 | The document | No parameter accepts free text. The state machine pins the document's hash. | `approval/tests/test_ssm_documents.py`, `shellcheck`, `tools/check_ssm_docs.py` on the deployed copy |
 
@@ -53,7 +53,7 @@ green `checks`. It does not stop the account administrator.
    - the hash the human sent equals the hash of the bytes the workflow renders now;
    - the kill switch `/rl/agent/enabled` reads exactly `true` (read again now, not at submission);
    - the action class is `runbook_step` (a `propose_pr` is recorded for the human and stops);
-   - exactly one running lab instance exists;
+   - exactly one running instance tagged `Project = project44` (`node_tag`, Brief 4's node) exists;
    - the dry run succeeds;
    - the origin is `live` (a `dev` proposal stops after its dry run).
 6. `SendExecute`, then `SendVerify`. Every path ends in `RecordOutcome`.

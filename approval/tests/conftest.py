@@ -46,7 +46,7 @@ def cloud(monkeypatch, case_texts, case_index):
         "AUDIT_BUCKET": fakes.AUDIT_BUCKET,
         "TABLE": fakes.TABLE,
         "KILL_SWITCH": "/rl/agent/enabled",
-        "PROJECT_TAG": "aws-reliability-lab",
+        "NODE_TAG": "project44",
     }.items():
         monkeypatch.setenv(name, value)
     return clients

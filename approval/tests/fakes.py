@@ -121,7 +121,7 @@ class FakeEC2:
         return self
 
     def paginate(self, Filters):  # noqa: N803
-        assert {"Name": "tag:Project", "Values": ["aws-reliability-lab"]} in Filters
+        assert {"Name": "tag:Project", "Values": ["project44"]} in Filters
         assert {"Name": "instance-state-name", "Values": ["running"]} in Filters
         if self.error:
             raise AwsError(self.error)
