@@ -68,8 +68,8 @@ TAGGED = ctx(**{"aws:RequestTag/Project": "aws-reliability-lab", "aws:RequestedR
 OWN = ctx(**{"s3:ResourceAccount": A})  # the bucket belongs to this account
 FOREIGN = ctx(**{"s3:ResourceAccount": "444455556666"})  # a bucket of the same name in another account
 IN_REGION = ctx(**{"aws:RequestedRegion": R})
-LAB_INSTANCE = ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"})
-OTHER_INSTANCE = ctx(**{"ssm:resourceTag/Project": "something-else"})
+LAB_INSTANCE = ctx(**{"ssm:resourceTag/RlLiveTarget": "true"})
+OTHER_INSTANCE = ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"})  # the tag of rl-runbook is not enough
 
 
 def tag_request(project: str, *keys: str) -> list[dict]:
@@ -136,6 +136,7 @@ CASES = [
     ("rl-approval-flow", "ssm:SendCommand", f"arn:aws:ssm:{R}::document/AWS-RunShellScript", [], "implicitDeny"),
     ("rl-approval-flow", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"}), "allowed"),
     ("rl-approval-flow", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "other"}), "implicitDeny"),
+    ("rl-approval-flow", "ssm:SendCommand", INSTANCE, LAB_INSTANCE, "implicitDeny"),  # a node only the live tool may read
     ("rl-approval-flow", "ssm:SendCommand", INSTANCE, [], "implicitDeny"),
     ("rl-approval-flow", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-approval-flow", "lambda:InvokeFunction", f"arn:aws:lambda:{R}:{A}:function:rl-approval-record", [], "allowed"),
@@ -186,7 +187,6 @@ CASES = [
     ("rl-agent", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-agent", "states:StartExecution", APPROVAL, [], "implicitDeny"),
     ("rl-tool-live", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
-    ("rl-tool-live", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"}), "allowed"),
     ("rl-tool-live", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-apply", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
     ("rl-apply", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),

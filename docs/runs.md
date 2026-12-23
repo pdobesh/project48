@@ -152,7 +152,8 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
     --query "InstanceInformationList[].PingStatus" --output text       # must print Online
   ```
   Zero or two instances end every approved run as `no_target` (decision R5): stop a second one first.
-  The node has `rl-backup.timer` and `rl-backup.service`, and the drills of Brief 4 work.
+  The node has `rl-backup.timer` and `rl-backup.service`, and the drills of Brief 4 work. If the live agent is
+  to read this node, it also needs the tag `RlLiveTarget = true` (`project47`, PLAN.md, step 13).
 - [ ] **Kill switch on:** `$PY tools/kill_switch.py status --profile default` prints
   `/rl/agent/enabled = true`.
 - [ ] **Nothing waits:** `$PY tools/approve.py --profile rl-approver list` prints

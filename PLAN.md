@@ -154,7 +154,8 @@ Open points found while preparing it (each from reading the code; check before r
     `rl-operator`. Still open: who starts the drills in Phase 6, and on which node. `docs/runs.md` no
     longer names `rl-operator` (2026-12-22): the drills are sent by `project43-rl-operator` or
     `project44-rl-operator`, to nodes tagged `Project = project43` or `project44`, while the workflow
-    and `rl-tool-live` look for `Project = aws-reliability-lab`.*
+    looks for `Project = aws-reliability-lab`. `rl-tool-live` looks for `RlLiveTarget = true` since
+    2026-12-23 (`project47`, step 13), so a node for a full live run needs both tags.*
 12. The drill and agent commands of Briefs 3, 4 and 7 are placeholders in the run book (`<drill start>`,
     `<drill reset>`, `<agent run>`).
 13. The node tag. The write path, the workflow (`approval/check.py`, `PROJECT_TAG` from

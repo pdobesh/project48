@@ -122,7 +122,7 @@ its retries or the execution passed its two-hour limit, and there may be no outc
 | `rl-approval-fn` | Lambda (`rl-approval-*`) | write the proposal table, write and read audit records under `audit/`, publish to the topic `rl-approval-waiting` (the optional e-mail), read evidence and the kill switch, find the lab instance |
 | `rl-proposal-fn` | Lambda (`rl-proposal-*`) | start and count `rl-approval` executions, read evidence and the kill switch |
 | `rl-approver` | the owner's approval user; by default with an MFA code younger than 15 minutes (`approver_require_mfa`) | `SendTaskSuccess` and `SendTaskFailure` (on `"*"`: they have no resource type), read proposals and evidence |
-| `rl-tool-live` | Lambda | read the kill switch; send `rl-evidence` to instances tagged `Project` and read the result; store results under `live/` in the evidence bucket |
+| `rl-tool-live` | Lambda | read the kill switch; send `rl-evidence` to instances tagged `RlLiveTarget = true` and read the result; store results under `live/` in the evidence bucket |
 | `rl-gateway-live` | AgentCore, for its own gateway only | invoke `rl-tool-live` and `rl-proposal-live`, ask the policy engine |
 | `rl-agent` | AgentCore Runtime, for runtimes `rl_agent-*` only | invoke Nova Lite; invoke both gateways; read its zip; its own log groups, traces and metrics (namespace `bedrock-agentcore`) |
 | `rl-ci-agent-plan` | GitHub Actions of `project47` only (OIDC): pull requests of the workflow `terraform`, and `main` | plan `infra-agent/`: read its state, take its lock, upload plan files, the agent reads of `rl-plan`. Explicit denies: anything but reads on the CI roles, `rl-agent-stack`, the OIDC provider and the other state keys; the governance bypass |
