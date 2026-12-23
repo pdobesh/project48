@@ -1,7 +1,7 @@
 """rl-approval-check: the gates after the decision (PLAN.md, decisions A1, P5, R5, W7).
 
 Handler approval.check.lambda_handler. Environment: EVIDENCE_BUCKET, KILL_SWITCH (the parameter name,
-/rl/agent/enabled), PROJECT_TAG (aws-reliability-lab).
+/rl/agent/enabled), NODE_TAG (the Project tag of the node, project44 from Terraform).
 
   {"op": "compare_hash", "record", "shown_sha256"}
       Reads the evidence of the record again, renders the change request again and compares three
@@ -12,7 +12,7 @@ Handler approval.check.lambda_handler. Environment: EVIDENCE_BUCKET, KILL_SWITCH
       error is disabled (P5, fail closed).
   {"op": "resolve_target"}
       -> {"found": bool, "instance_id" | "count"}. Exactly one running instance with the tag
-      Project = PROJECT_TAG; none or several is not found (R5).
+      Project = NODE_TAG; none or several is not found (R5), and so is a missing NODE_TAG.
 
 Every answer is a result. An unknown op raises, and the workflow's Catch ends with "no action".
 """
@@ -71,8 +71,11 @@ def kill_switch() -> dict:
 
 
 def resolve_target() -> dict:
+    node_tag = os.environ.get("NODE_TAG", "")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", node_tag):
+        return {"found": False, "count": 0, "reason": "no_node_tag"}
     filters = [
-        {"Name": "tag:Project", "Values": [os.environ.get("PROJECT_TAG", "aws-reliability-lab")]},
+        {"Name": "tag:Project", "Values": [node_tag]},
         {"Name": "instance-state-name", "Values": ["running"]},
     ]
     ids: list[str] = []

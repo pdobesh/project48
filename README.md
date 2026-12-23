@@ -118,8 +118,8 @@ its retries or the execution passed its two-hour limit, and there may be no outc
 | `rl-operator` | the owner's admin user | invoke the agent's endpoint `live` (never `DEFAULT`) and stop its sessions; read and set the kill switch. Explicit denies (Brief 8): run or change `rl-runbook`, change any association, start, stop, redrive or change `rl-approval`, send a task result, write to or delete from the audit bucket, change its lock or its policy, bypass its lock, delete it |
 | `rl-tool-cases` | Lambda | read `cases/*` in the evidence bucket |
 | `rl-gateway-cases` | AgentCore, for its own gateway only | invoke `rl-tool-cases` and `rl-proposal-dev`, ask the policy engine |
-| `rl-approval-flow` | Step Functions, for `rl-approval` only | invoke the four workflow functions; send `rl-runbook`, and nothing else, to instances tagged `Project`; read the command result |
-| `rl-approval-fn` | Lambda (`rl-approval-*`) | write the proposal table, write and read audit records under `audit/`, publish to the topic `rl-approval-waiting` (the optional e-mail), read evidence and the kill switch, find the lab instance |
+| `rl-approval-flow` | Step Functions, for `rl-approval` only | invoke the four workflow functions; send `rl-runbook`, and nothing else, to instances tagged `Project = project44` (`node_tag`, Brief 4's node); read the command result |
+| `rl-approval-fn` | Lambda (`rl-approval-*`) | write the proposal table, write and read audit records under `audit/`, publish to the topic `rl-approval-waiting` (the optional e-mail), read evidence and the kill switch, find Brief 4's node (`NODE_TAG`) |
 | `rl-proposal-fn` | Lambda (`rl-proposal-*`) | start and count `rl-approval` executions, read evidence and the kill switch |
 | `rl-approver` | the owner's approval user; by default with an MFA code younger than 15 minutes (`approver_require_mfa`) | `SendTaskSuccess` and `SendTaskFailure` (on `"*"`: they have no resource type), read proposals and evidence |
 | `rl-tool-live` | Lambda | read the kill switch; send `rl-evidence` to instances tagged `RlLiveTarget = true` and read the result; store results under `live/` in the evidence bucket |

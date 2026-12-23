@@ -14,7 +14,7 @@ locals {
     }
     check = {
       description = "Hash comparison, kill switch, target lookup."
-      environment = { EVIDENCE_BUCKET = local.evidence_bucket, KILL_SWITCH = local.kill_switch, PROJECT_TAG = var.project_tag }
+      environment = { EVIDENCE_BUCKET = local.evidence_bucket, KILL_SWITCH = local.kill_switch, NODE_TAG = var.node_tag }
     }
     record = {
       description = "Audit record of every state and the table item."

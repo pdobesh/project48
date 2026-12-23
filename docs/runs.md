@@ -49,7 +49,7 @@ Who does what in this file:
 | Word | Meaning |
 |---|---|
 | agent | `rl-agent` through the live gateway, or `rl-triage`/`rl-agent` through the cases gateway (dev), calling the tool `proposal___submit_proposal`. Its Brief 7 run command is written `<agent run>` below. |
-| operator | the owner, starting or resetting a drill (the commands of Brief 3 or 4, written `<drill start>` and `<drill reset>`). Not as `rl-operator`: that role sends no command (it may invoke the endpoint `live` and set the kill switch; the rest of its policy is Brief 8's denies). The drill documents are `project43-rl-drill` (Brief 3) and `project44-rl-drill` (Brief 4), sent by `project43-rl-operator` and `project44-rl-operator`. Which node, and so which brief's drills, Phase 6 uses is still the owner's decision (the node tag; PLAN.md, open point 11). |
+| operator | the owner, starting or resetting a drill (the commands of Brief 3 or 4, written `<drill start>` and `<drill reset>`). Not as `rl-operator`: that role sends no command (it may invoke the endpoint `live` and set the kill switch; the rest of its policy is Brief 8's denies). The drill documents are `project43-rl-drill` (Brief 3) and `project44-rl-drill` (Brief 4), sent by `project43-rl-operator` and `project44-rl-operator`. Phase 6 uses Brief 4's node and its drills, sent with `project44-rl-drill` (the node tag `node_tag = project44`; PLAN.md, open point 13). |
 | approver | the owner, `tools/approve.py` with the profile `rl-approver` (MFA code under 15 minutes old, unless `approver_require_mfa` is false). |
 | owner (admin) | the owner with `tf-admin` (applies of `bootstrap/`; a hand-made `start-execution`, which the apply role may not do: PLAN.md, open point 10) or with `rl-apply` (applies of `infra-approval/`; the kill switch). |
 | reader | any read-only command with `--profile default` (what Claude can also run). |
@@ -143,10 +143,11 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
   ```
   Expect `AccessDenied` (an explicit deny in the bucket policy). Any other error is not the check:
   look at it. If it succeeded, the policy is wrong: stop and fix it before any run.
-- [ ] **The node.** One running instance tagged `Project=aws-reliability-lab`, managed by SSM:
+- [ ] **The node.** One running instance tagged `Project=project44` (Brief 4's node, `node_tag`),
+  managed by SSM. The live tool does not read this node yet (PLAN.md, open point 13):
   ```bash
   aws.exe ec2 describe-instances --profile default --region $REGION \
-    --filters Name=tag:Project,Values=aws-reliability-lab Name=instance-state-name,Values=running \
+    --filters Name=tag:Project,Values=project44 Name=instance-state-name,Values=running \
     --query "length(Reservations[].Instances[])"                       # must print 1
   aws.exe ssm describe-instance-information --profile default --region $REGION \
     --query "InstanceInformationList[].PingStatus" --output text       # must print Online
@@ -154,6 +155,14 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
   Zero or two instances end every approved run as `no_target` (decision R5): stop a second one first.
   The node has `rl-backup.timer` and `rl-backup.service`, and the drills of Brief 4 work. If the live agent is
   to read this node, it also needs the tag `RlLiveTarget = true` (`project47`, PLAN.md, step 13).
+- [ ] **One node tag in both roots.** `node_tag` is set in `bootstrap/` and in `infra-approval/`; if
+  the two differ, every approved run ends with a denied dry run. Both commands must print `project44`:
+  ```bash
+  aws.exe lambda get-function-configuration --profile default --region $REGION \
+    --function-name rl-approval-check --query Environment.Variables.NODE_TAG --output text
+  aws.exe iam get-role-policy --profile default --role-name rl-approval-flow --policy-name rl-approval-flow \
+    --query 'PolicyDocument.Statement[].Condition.StringEquals."ssm:resourceTag/Project"' --output text
+  ```
 - [ ] **Kill switch on:** `$PY tools/kill_switch.py status --profile default` prints
   `/rl/agent/enabled = true`.
 - [ ] **Nothing waits:** `$PY tools/approve.py --profile rl-approver list` prints
@@ -742,7 +751,7 @@ the outcome record shows them:
 | `execute_failed` | approved | executed_with_error | the execute command failed | |
 | `origin_not_live` | approved | dry_run_only | origin is not `live` (or class is not `runbook_step`) | run 6 |
 | `dry_run_failed` | approved | none | the dry run did not succeed | |
-| `no_target` | approved | none | not exactly one running node tagged `Project` | |
+| `no_target` | approved | none | not exactly one running node tagged `Project = project44` (`node_tag`), or no valid `NODE_TAG` in `rl-approval-check` | |
 | `agent_disabled` | approved | none | the switch read again is not exactly `true` | run 8 |
 | `hash_mismatch` | approved | none | the hash sent, the stored one, and the one rendered now are not all equal | run 7 |
 | `unknown_action_class` | approved | none | the class is neither `runbook_step` nor `propose_pr` | |

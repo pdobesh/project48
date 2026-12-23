@@ -88,6 +88,9 @@ Written with tests, without AWS:
   it has no golden file here). No Brief 4 node ran that day; Brief 3's node (`Project = project43`),
   which has no `rl-backup.timer`, ran for part of the morning. Phase 6 needs Brief 4's node, and what
   else it waits for is in open points 13 to 18.
+- 2026-12-23, open point 13 decided by the owner, in the repository: the write path finds and reaches
+  Brief 4's node by `node_tag = project44` (`approval/check.py`, `rl-approval-flow`); `project_tag`
+  keeps tagging the lab's resources. Not applied yet.
 
 Prepared offline (2026-12-17, pull request 7): the Phase 6 run book `docs/runs.md`, the layout and
 redaction rules of `results/approval/`, `tools/redact_ssm_commands.py`, `tools/dev_proposal.py`,
@@ -153,27 +156,30 @@ Open points found while preparing it (each from reading the code; check before r
     `bootstrap/` from `project47` (shared state) would drop the part again: its plan must not change
     `rl-operator`. Still open: who starts the drills in Phase 6, and on which node. `docs/runs.md` no
     longer names `rl-operator` (2026-12-22): the drills are sent by `project43-rl-operator` or
-    `project44-rl-operator`, to nodes tagged `Project = project43` or `project44`, while the workflow
-    looks for `Project = aws-reliability-lab`. `rl-tool-live` looks for `RlLiveTarget = true` since
-    2026-12-23 (`project47`, step 13), so a node for a full live run needs both tags.*
+    `project44-rl-operator`, to nodes tagged `Project = project43` or `project44`. `rl-tool-live` looks
+    for `RlLiveTarget = true` since 2026-12-23 (`project47`, step 13), and the workflow, since open
+    point 13, for `Project = project44`.*
 12. The drill and agent commands of Briefs 3, 4 and 7 are placeholders in the run book (`<drill start>`,
     `<drill reset>`, `<agent run>`).
-13. The node tag. The write path, the workflow (`approval/check.py`, `PROJECT_TAG` from
-    `var.project_tag`) and `rl-approval-flow` (`ssm:resourceTag/Project`), looks for
-    `Project = aws-reliability-lab`. `project47` step 13 gives the read path a tag of its own,
-    `RlLiveTarget = true`, which the `project43` and `project44` nodes carry during live runs. Pull
-    request #38 brings over its `rl-tool-live` part, with a case in `tools/check_golden.py` that keeps
-    `rl-approval-flow` off a node that only has that tag. The live tool function still finds its
+13. The node tag. *Decided 2026-12-23 (owner), in the repository: a variable `node_tag`, default
+    `project44`, in `bootstrap/` and `infra-approval/`, for the write path only. `approval/check.py`
+    looks for the one running instance with `Project = <node_tag>` (`NODE_TAG`; a missing or malformed
+    value is no target, and EC2 is not asked), and `rl-approval-flow` sends `rl-runbook` only to
+    instances with that tag. `project_tag` stays the tag of the lab's own resources, and a validation in
+    both roots refuses it as `node_tag`; `tools/tests/test_node_tag.py` keeps both defaults and the
+    golden condition equal, and the run book compares the two values in AWS before run 1. Brief 3's node
+    (`Project = project43`) and any instance tagged `Project = aws-reliability-lab` are out of reach of
+    `rl-runbook` (`tools/check_golden.py`). In AWS only after the owner applies `bootstrap/` and
+    `infra-approval/`; between the two applies no run can send `rl-runbook` to any node, as the tag the
+    function looks for and the tag the role may send to differ.*
+    Still open, the read path. `project47` step 13 gives it a tag of its own, `RlLiveTarget = true`,
+    which the `project43` and `project44` nodes carry during live runs. Pull request #38 (merged
+    2026-12-23) brought over its `rl-tool-live` part: the role may send only to such nodes, and a case in
+    `tools/check_golden.py` keeps `rl-approval-flow` off a node that has only that tag. The live tool function still finds its
     targets by `Project = aws-reliability-lab` (`gateway/functions/live/handler.py`, `LAB_TAG`, the same
-    on `project47` main at `ea94ec7`), so until `project47` changes it, a node must carry both tags.
-    The only node with `rl-backup.timer` is Brief 4's, tagged `Project = project44`, and the roles of
-    `project44` act only on instances with that tag. It can get `RlLiveTarget = true`, but not another
-    `Project`, so the live tool reads it only after that change. Decide for the write path: a variable
-    `node_tag` set to `project44`, separate from `project_tag`, for `approval/check.py` and
-    `rl-approval-flow` (recommended: then only Brief 4's node can receive `rl-runbook`), or another way.
-    `RlLiveTarget = true` does not fit there: it marks nodes for reading, Brief 3's included, and two
-    tagged nodes end every run as `no_target` (R5). Both places are Brief 8's and are applied from here;
-    the live tool function is applied with `infra/` from `project47`. *(checked 2026-12-23)*
+    on `project47` main at `ea94ec7`). Once the new `rl-tool-live` policy is applied, it reads neither
+    brief's node until `project47` changes it to look for `RlLiveTarget = true`; the function is applied with
+    `infra/` from there. *(checked 2026-12-23)*
 14. The node's lifetime. The workflow `session` of `project44` starts and stops Brief 4's node, and the
     owner approves each run in its environment `infra`. Its reaper removes the node at 23:00 and
     02:00 UTC, so a run, with its wait for a decision (30 minutes at most), must end before the next
@@ -272,7 +278,7 @@ test) and the code without AWS. No approval happens in GitHub, and the AI assist
 | Brief 6, `infra/` | evidence bucket and its key layout; the cases gateway; Session B: the live gateway, the policy engine, the kill switch | done (state under `project47/`): `rl-tools-cases` and `rl-tools-live` READY, the policy engine `rl_tools` ACTIVE, the kill switch `/rl/agent/enabled` present (checked 2026-12-22) |
 | Brief 6, tools | `tools/package_lambda.py` (reproducible zip, standard-library check), `tools/apply.py` (owner's apply) | done |
 | Brief 7 | `rl-agent` on the live gateway; `rl-operator` in `bootstrap/` | `rl-operator`: done, with no takeover (open point 11): Brief 7's own role, in `bootstrap/` since the port of 2026-12-21, with Brief 8's Deny part since 2026-12-22. `rl-agent`: the runtime `rl_agent` exists, endpoint `live` at version 2 (READY, checked 2026-12-22). Open: a live proposal, because the agent does not call `proposal___submit_proposal` yet (`agent/mcp_client.py`, the comment above `OPTIONAL_TOOLS`) |
-| Briefs 3–4 | node with tag `Project = aws-reliability-lab`, `rl-backup.timer` and `rl-backup.service`, the drills "deleted file held open" and `silent-stop`, documents `rl-drill` and `rl-evidence` | open: Brief 4's node is tagged `Project = project44` and was not running on 2026-12-23 (Brief 3's `project43` node was); open points 13 to 16 |
+| Briefs 3–4 | Brief 4's node, tag `Project = project44` (`node_tag`, open point 13), `rl-backup.timer` and `rl-backup.service`, the drills "deleted file held open" and `silent-stop`, documents `rl-drill` and `rl-evidence` | open: Brief 4's node was not running on 2026-12-23 (Brief 3's `project43` node was, for part of the morning); the live tool does not read it yet (open point 13); open points 14 to 16 |
 
 **Order.** Phases 1–3 and 5 need none of the open items and start now. Phase 4 needs Brief 6
 Session B. Phase 6 needs Briefs 3, 4 and 7. When Brief 7 ends, its tree comes over in one pull
@@ -325,7 +331,7 @@ follow-up pull request takes `4da20da` over: `state_prefix = project47`, the tag
 | R2 | `restart-backup-timer` | dry-run: unit state, last result, next run; change nothing. execute: `systemctl reset-failed rl-backup.service`, `enable` and `restart rl-backup.timer`, then one `systemctl start rl-backup.service`. verify: timer active with a next run, and the last service run `Result=success`. | It is the fix for `backup_stale` (schema step `rerun_backup_job`): the alert clears only after a good backup. Safe twice: one extra dump. |
 | R3 | `release-deleted-file` | Candidates: open files with link count 0 under the fixed prefixes `/var/log/` and `/var/lib/rl-drill/`, larger than 50 MiB, found through `/proc/<pid>/fd`. dry-run: list them. execute: truncate each through `/proc/<pid>/fd/<n>`; nothing is killed. verify: no candidate left and the file system below 90 %. | A second run finds nothing. No path or PID ever comes from the proposal. The prefix list must match the Brief 3 drill. |
 | R4 | Pinning | `SendCommand` carries `DocumentHash` (from the Terraform resource), `DocumentHashType = Sha256` and `Comment = <proposal id>`. | Only the reviewed content runs; the SSM history ties each command to a proposal. |
-| R5 | Target | Resolved after approval: exactly one running instance with `Project = aws-reliability-lab`. None or several → "no action". | The node is recreated every session; an instance ID from a proposal could be anything. Same tag as Brief 6's live tool. |
+| R5 | Target | Resolved after approval: exactly one running instance with `Project = <node_tag>` (`project44`, Brief 4's node; open point 13). None or several → "no action". | The node is recreated every session; an instance ID from a proposal could be anything. Until 2026-12-23 it was the live tool's tag, `aws-reliability-lab`; now only the node with `rl-backup.timer` can receive `rl-runbook`. |
 
 ### Proposal entry
 

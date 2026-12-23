@@ -69,7 +69,7 @@ OWN = ctx(**{"s3:ResourceAccount": A})  # the bucket belongs to this account
 FOREIGN = ctx(**{"s3:ResourceAccount": "444455556666"})  # a bucket of the same name in another account
 IN_REGION = ctx(**{"aws:RequestedRegion": R})
 LAB_INSTANCE = ctx(**{"ssm:resourceTag/RlLiveTarget": "true"})
-OTHER_INSTANCE = ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"})  # the tag of rl-runbook is not enough
+OTHER_INSTANCE = ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"})  # the lab's resource tag is not enough
 
 
 def tag_request(project: str, *keys: str) -> list[dict]:
@@ -134,7 +134,9 @@ CASES = [
     ("rl-approval-flow", "ssm:SendCommand", RUNBOOK, [], "allowed"),
     ("rl-approval-flow", "ssm:SendCommand", f"arn:aws:ssm:{R}:{A}:document/rl-evidence", [], "implicitDeny"),
     ("rl-approval-flow", "ssm:SendCommand", f"arn:aws:ssm:{R}::document/AWS-RunShellScript", [], "implicitDeny"),
-    ("rl-approval-flow", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"}), "allowed"),
+    ("rl-approval-flow", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "project44"}), "allowed"),
+    ("rl-approval-flow", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "aws-reliability-lab"}), "implicitDeny"),  # node_tag only
+    ("rl-approval-flow", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "project43"}), "implicitDeny"),  # Brief 3's node
     ("rl-approval-flow", "ssm:SendCommand", INSTANCE, ctx(**{"ssm:resourceTag/Project": "other"}), "implicitDeny"),
     ("rl-approval-flow", "ssm:SendCommand", INSTANCE, LAB_INSTANCE, "implicitDeny"),  # a node only the live tool may read
     ("rl-approval-flow", "ssm:SendCommand", INSTANCE, [], "implicitDeny"),
