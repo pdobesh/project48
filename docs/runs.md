@@ -29,6 +29,7 @@ Set these once per terminal tab. None of them is a secret and none prints the ac
 ```bash
 cd /mnt/c/pokusy/project48              # the repository root (a checkout of main, clean)
 PY=./.venv/Scripts/python.exe           # the venv python.exe (README: "Calls to the cases gateway")
+[ -x "$PY" ] || echo "no $PY: create it as in the README, or set PY to an existing venv with the same requirements"
 REGION=eu-north-1
 DAY=$(date -u +%F)                      # UTC date: the audit keys use the UTC start date
 OUT=results/approval/$DAY               # where the reviewed results go

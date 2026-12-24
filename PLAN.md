@@ -90,7 +90,9 @@ Written with tests, without AWS:
   else it waits for is in open points 13 to 18.
 - 2026-12-23, open point 13 decided by the owner, in the repository: the write path finds and reaches
   Brief 4's node by `node_tag = project44` (`approval/check.py`, `rl-approval-flow`); `project_tag`
-  keeps tagging the lab's resources. Not applied yet.
+  keeps tagging the lab's resources. Applied by the owner: `bootstrap/` by 2026-12-23 and
+  `infra-approval/` on 2026-12-24; read-only, `rl-approval-check` has `NODE_TAG = project44`, the
+  condition of `rl-approval-flow` is `project44`, and both plans show no changes.
 
 Prepared offline (2026-12-17, pull request 7): the Phase 6 run book `docs/runs.md`, the layout and
 redaction rules of `results/approval/`, `tools/redact_ssm_commands.py`, `tools/dev_proposal.py`,
