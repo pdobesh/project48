@@ -6,8 +6,10 @@ PLAN.md. The tree started as a copy of `pdobesh/project47` at `ba1c969` (= `proj
 agent as code, and the Session B1 decisions) are brought over, with the state move of Brief 7
 decision D7: the states of `bootstrap/` and `infra/` live under `project47/` (`project46` is
 archived). Later Brief 7 work still lands in `project47` until that brief ends and is brought over in
-a further pull request (PLAN.md, section 2, "Order"). `bootstrap/` shares its state with `project47`
-and is applied from here only for the roles of Brief 8, and its plan must show no destroy. Nothing
+a further pull request (PLAN.md, section 2, "Order"). `bootstrap/` shares its state with `project47`.
+Until Brief 7 is brought over, `bootstrap/` is applied only from this repository (PLAN.md, open point
+18): a role change of Brief 7 is brought over here before it is applied. Its plan must show no destroy,
+and no change of a role that the pull request did not mean to change. Nothing
 in `infra/` or `infra-agent/` is applied from this repository; `infra-approval/` is this brief's own
 root. The IAM roles of Brief 7 (`rl-agent`, `rl-ci-agent-*`) are carried here only so that
 `bootstrap/` does not destroy them: their GitHub OIDC trust names `project47`, not this repository.
