@@ -190,8 +190,9 @@ python tools/apply.py infra-approval   # as rl-apply; builds the approval and pr
 python tools/upload_evidence.py --all   # as rl-apply, after the A3 apply
 ```
 
-`infra-approval/` is this brief's own root. `bootstrap/` shares its state with `project47`: it is
-applied from here only for the roles of Brief 8, and its plan must destroy nothing. `infra/` and
+`infra-approval/` is this brief's own root. `bootstrap/` shares its state with `project47`: until
+Brief 7 is brought over it is applied only from here, a role change of Brief 7 included (brought over
+first), and its plan must destroy nothing. `infra/` and
 `infra-agent/` are never applied from here (`tools/apply.py` refuses them); their states live under
 `project47/`.
 

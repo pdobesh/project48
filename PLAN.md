@@ -253,6 +253,9 @@ Open points found while preparing it (each from reading the code; check before r
     has nothing that this tree lacks. The destroy refusal does not catch the in-place changes of the six shared roles. The simplest
     option is to apply `bootstrap/` only from here until Brief 7 comes over, with each Brief 7 role
     change brought over first; it needs a wider rule in CLAUDE.md, which is the owner's.
+    *Decided (owner, 2026-12-24): that option. CLAUDE.md now says it, and `project47`'s CLAUDE.md is to
+    say that `bootstrap/` is not applied from there. A written rule only: nothing stops a plain apply
+    there.*
 
 Plan written 2026-12-14, revised 2026-12-16 after Briefs 5b, 6 and 7 appeared. Facts marked
 *(checked <date>)* were read on that day: AWS documentation, the read-only profile `default`,
