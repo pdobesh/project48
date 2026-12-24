@@ -436,7 +436,11 @@ The AI never does these.
   patterns for an approval or a rejection expect the sub-command right after the script's name, while
   the profile option goes before it; so they miss spellings the tools accept, an approval included.
   With MFA off, the settings are what keeps the agent from approving (security agent, WARN,
-  2026-12-23): close the gap before Phase 6 makes live proposals. `CLAUDE.md` says the apply role
+  2026-12-23): close the gap before Phase 6 makes live proposals. *Narrowed 2026-12-24 at the owner's
+  request: the settings now deny those tools and more spellings, for Bash and PowerShell, and
+  `tools/tests/test_settings_denies.py` keeps the denied cases. Name patterns cannot cover every
+  spelling; the control that does not depend on spelling is `approver_require_mfa = true`, the
+  owner's choice before Phase 6.* `CLAUDE.md` says the apply role
   has no IAM write but `iam:PassRole`, while it also holds `iam:CreateServiceLinkedRole`, and that
   every S3 statement carries `s3:ResourceAccount`, while the Deny statements carry none. The security
   agent's prompt still says that `rl-approver` has MFA and that `rl-operator` may send `rl-drill` and
