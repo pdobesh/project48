@@ -178,11 +178,12 @@ Open points found while preparing it (each from reading the code; check before r
     which the `project43` and `project44` nodes carry during live runs. Pull request #38 (merged
     2026-12-23) brought over its `rl-tool-live` part: the role may send only to such nodes, and a case
     in `tools/check_golden.py` keeps `rl-approval-flow` off a node that has only that tag. The live tool
-    function still finds its targets by `Project = aws-reliability-lab`
-    (`gateway/functions/live/handler.py`, `LAB_TAG`, the same on `project47` main at `ea94ec7`). Once
-    the new `rl-tool-live` policy is applied, it reads neither brief's node until `project47` changes
-    it to look for `RlLiveTarget = true`; the function is applied with `infra/` from there.
-    *(checked 2026-12-23)*
+    function here still finds its targets by `Project = aws-reliability-lab`
+    (`gateway/functions/live/handler.py`, `LAB_TAG`). *Done in `project47` (2026-12-24, read only):
+    its `17c93cb` makes the function look for `RlLiveTarget = true` (`LIVE_TAG`), and the deployed
+    `rl-tool-live` was last changed on 2026-12-24 at 11:33 UTC, after the owner's apply of `infra/`
+    there. This tree's copy of the function comes over with the next Brief 7 pull request. A node for
+    a full live run carries `Project = project44` and `RlLiveTarget = true`.*
 14. The node's lifetime. The workflow `session` of `project44` starts and stops Brief 4's node, and the
     owner approves each run in its environment `infra`. Its reaper removes the node at 23:00 and
     02:00 UTC, so a run, with its wait for a decision (30 minutes at most), must end before the next
@@ -217,6 +218,12 @@ Open points found while preparing it (each from reading the code; check before r
     `UnitFileState=enabled`, not the time of the last run. The change is not enough on its own: the live
     tool must first read Brief 4's node (open point 13), and the run book of `backup_stale` describes a
     CronJob, so the agent may still escalate.
+    *Done in `project47` (2026-12-24, read only): its `7a968fd` makes `backup_status` read
+    `systemctl show rl-backup.timer rl-backup.service` with a fixed property list, the last lines of
+    `/var/lib/rl-backup/runs.jsonl` and the `rl_backup_` metrics, and its test allows `systemctl show`
+    and no other sub-command; `a399ca2` measures a late backup by its schedule in the run book. The
+    document `rl-evidence` in AWS is at version 2 with that step. Whether the agent proposes from it is
+    what run 1 shows.*
 17. The live proposal. The agent of `project47` does not call `proposal___submit_proposal`, and the
     model is never offered it (the comment above `OPTIONAL_TOOLS` in `agent/mcp_client.py`, `project47`
     at `6df9957`). No `live` proposal can exist, and runs 1 to 5 and both extra runs wait for one.
@@ -230,7 +237,9 @@ Open points found while preparing it (each from reading the code; check before r
     never raised. Two questions for the owner: submit only when the operator asks for it in the call
     (recommended: otherwise drill and kill-switch runs fill the limit of three open requests), and
     accept that the gateway's application log keeps the request, the agent's `summary` included, for
-    7 days (it conflicts with the live check O2 as written).
+    7 days (it conflicts with the live check O2 as written). *The second question is gone: `project47`
+    `5114802` leaves the message bodies out of the live gateway's application log. The call itself is
+    still open: the agent on `project47` main at `7b073d1` does not call the tool (2026-12-24).*
 18. `bootstrap/` from `project47`. Its `bootstrap/` has none of the four Brief 8 roles, and the
     state is shared: a plan there destroys them and changes back what Brief 8 changed in `rl-apply`,
     `rl-plan`, the gateway roles and `rl-operator`, and the `project47` step 13 port in
@@ -311,7 +320,7 @@ test) and the code without AWS. No approval happens in GitHub, and the AI assist
 | Brief 6, `infra/` | evidence bucket and its key layout; the cases gateway; Session B: the live gateway, the policy engine, the kill switch | done (state under `project47/`): `rl-tools-cases` and `rl-tools-live` READY, the policy engine `rl_tools` ACTIVE, the kill switch `/rl/agent/enabled` present (checked 2026-12-22) |
 | Brief 6, tools | `tools/package_lambda.py` (reproducible zip, standard-library check), `tools/apply.py` (owner's apply) | done |
 | Brief 7 | `rl-agent` on the live gateway; `rl-operator` in `bootstrap/` | `rl-operator`: done, with no takeover (open point 11): Brief 7's own role, in `bootstrap/` since the port of 2026-12-21, with Brief 8's Deny part since 2026-12-22. `rl-agent`: the runtime `rl_agent` exists, endpoint `live` at version 2 (READY, checked 2026-12-22). Open: a live proposal, because the agent does not call `proposal___submit_proposal` yet (`agent/mcp_client.py`, the comment above `OPTIONAL_TOOLS`) |
-| Briefs 3–4 | Brief 4's node, tag `Project = project44` (`node_tag`, open point 13), `rl-backup.timer` and `rl-backup.service`, the drills "deleted file held open" and `silent-stop`, documents `rl-drill` and `rl-evidence` | open: Brief 4's node was not running on 2026-12-23 (Brief 3's `project43` node was, for part of the morning); the live tool does not read it yet (open point 13); open points 14 to 16 |
+| Briefs 3–4 | Brief 4's node, tag `Project = project44` (`node_tag`, open point 13), `rl-backup.timer` and `rl-backup.service`, the drills "deleted file held open" and `silent-stop`, documents `rl-drill` and `rl-evidence` | open: Brief 4's node was not running on 2026-12-23 (Brief 3's `project43` node was, for part of the morning); the live tool reads it once it carries `RlLiveTarget = true` (open point 13, done in `project47`); open points 14 and 15 |
 
 **Order.** Phases 1–3 and 5 need none of the open items and start now. Phase 4 needs Brief 6
 Session B. Phase 6 needs Briefs 3, 4 and 7. When Brief 7 ends, its tree comes over in one pull
