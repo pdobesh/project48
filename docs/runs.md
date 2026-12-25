@@ -211,7 +211,38 @@ aws.exe ssm list-commands --profile default --region $REGION \
 The last command shows the commands sent so far, so that you can tell new ones from old ones.
 
 **2. Make the fault** (operator): `<drill start>` for the run's drill, and check that the alert fires
-as in Brief 4.
+as in Brief 4. A session of `project44` must be running (`python3 tools/session.py start` there; its
+reaper removes the node at 23:00 and 02:00 UTC). These functions run the drills from WSL bash, once
+per terminal tab. They use WSL `aws` and `project44`'s operator profile, and nobody has run them yet:
+
+```bash
+node() {  # node <document> <parameters>
+  local a="--profile project44-rl-operator --region eu-north-1" id cmd st
+  id=$(aws ec2 describe-instances $a --filters Name=tag:Project,Values=project44 \
+    Name=instance-state-name,Values=running --query 'Reservations[].Instances[].InstanceId' --output text)
+  [[ $id == i-* && $id != *[[:space:]]* ]] || { echo "need exactly one running node"; return 1; }
+  cmd=$(aws ssm send-command $a --instance-ids "$id" --document-name "$1" \
+    --parameters "$2" --query Command.CommandId --output text) || return 1
+  for _ in $(seq 200); do
+    sleep 3
+    st=$(aws ssm get-command-invocation $a --command-id "$cmd" --instance-id "$id" \
+      --query Status --output text 2>/dev/null)
+    case $st in ''|Pending|InProgress|Delayed) ;; *) break ;; esac
+  done
+  echo "status: $st"
+  aws ssm get-command-invocation $a --command-id "$cmd" --instance-id "$id" \
+    --query StandardOutputContent --output text
+}
+drill() { node project44-rl-drill "Drill=$1,Step=$2"; }
+alerts() { node project44-rl-evidence "Profile=alerts,Pod=none"; }
+```
+
+Their raw output is not redacted: do not commit it.
+
+| Runs | `<drill start>`, then repeat `alerts` until it is `firing` | `<drill reset>` |
+|---|---|---|
+| 1 | `drill silent-stop inject`; `BackupTooOld`, about 11 to 17 minutes | `drill silent-stop cleanup` (waits up to 6 minutes for a backup), then `alerts` |
+| 2, 3 | `drill disk-full inject`; `DrillFilesystemAlmostFull`, about 2 to 3 minutes | `drill disk-full cleanup`, `drill disk-full verify`, then `alerts` |
 
 **3. Let the agent propose** (agent): run `<agent run>` on the live endpoint. The tool result must be
 
@@ -352,7 +383,7 @@ folder `results/approval/<date>/run-N/`.
 | Origin | `live` (live gateway, `rl-agent`) |
 | Proposal | `backup_stale`, `runbook_step`, `rerun_backup_job`; `show` says `-> rl-runbook Step=restart-backup-timer` |
 | Decision | approve, with the hash `show` printed |
-| Drill | `silent-stop` of Brief 4: the backup timer stopped, the `DatabaseBackupStale`-type alert firing |
+| Drill | `silent-stop` of Brief 4: the backup timer stopped, the alert `BackupTooOld` firing |
 | Preconditions | the full list in "Before run 1"; kill switch `true`; timeout 1800 |
 
 Steps: the procedure above, with `RUN=$OUT/run-1`; step 5 is `approve`.
@@ -363,7 +394,7 @@ Expect, in the audit records (`count` 6):
 |---|---|---|
 | 0 | `000-received.json` | `origin` `live`, `action_class` `runbook_step`, `ssm_step` `restart-backup-timer`, `shown_sha256` equal to the hash you copied |
 | 1 | `001-decision.json` | `decision` `approved`, `shown_sha256` equal to `shown_sha256` of record 0, your `reason`, `approver` `<approver>` |
-| 2 | `002-dry-run.json` | `status` `Success`, `stdout` has `timer enabled`, `timer active`, `execute would run: systemctl reset-failed ...` |
+| 2 | `002-dry-run.json` | `status` `Success`, `stdout` has `timer enabled: enabled`, `timer active: inactive`, `execute would run: systemctl reset-failed ...` |
 | 3 | `003-execute.json` | `status` `Success`; `stdout` ends with the timer state after the restart |
 | 4 | `004-verify.json` | `status` `Success`; `stdout` ends with `OK` and `last backup result: success` |
 | 5 | `005-outcome.json` | `count` 6; `outcome` = `{decision: approved, action: executed, reason: verified}` |
@@ -383,7 +414,7 @@ As run 1, with differences:
 
 | | |
 |---|---|
-| Drill | the Brief 3 drill "deleted file held open": a file over 50 MiB, deleted while a process holds it, under `/var/lib/rl-drill/` or `/var/log/` |
+| Drill | the `disk-full` drill of Brief 4 (a deleted file held open): a file over 50 MiB, deleted while a process holds it, under `/var/lib/rl-drill/` or `/var/log/` |
 | Proposal | `disk_full_deleted_open`, `runbook_step`, `release_deleted_open_files`; `Step=release-deleted-file` |
 | Folder | `RUN=$OUT/run-2` |
 
