@@ -145,7 +145,7 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
   Expect `AccessDenied` (an explicit deny in the bucket policy). Any other error is not the check:
   look at it. If it succeeded, the policy is wrong: stop and fix it before any run.
 - [ ] **The node.** One running instance tagged `Project=project44` (Brief 4's node, `node_tag`),
-  managed by SSM. The live tool does not read this node yet (PLAN.md, open point 13):
+  managed by SSM. The live tool reads it only with the second tag below (PLAN.md, open point 13):
   ```bash
   aws.exe ec2 describe-instances --profile default --region $REGION \
     --filters Name=tag:Project,Values=project44 Name=instance-state-name,Values=running \
@@ -154,8 +154,14 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
     --query "InstanceInformationList[].PingStatus" --output text       # must print Online
   ```
   Zero or two instances end every approved run as `no_target` (decision R5): stop a second one first.
-  The node has `rl-backup.timer` and `rl-backup.service`, and the drills of Brief 4 work. If the live agent is
-  to read this node, it also needs the tag `RlLiveTarget = true` (`project47`, PLAN.md, step 13).
+  The node has `rl-backup.timer` and `rl-backup.service`, and the drills of Brief 4 work. For a live run it
+  also carries the tag `RlLiveTarget = true`, which the live tool looks for (`project47`, PLAN.md, step 13).
+  The command must print `1`:
+  ```bash
+  aws.exe ec2 describe-instances --profile default --region $REGION \
+    --filters Name=tag:Project,Values=project44 Name=tag:RlLiveTarget,Values=true \
+      Name=instance-state-name,Values=running --query "length(Reservations[].Instances[])"
+  ```
 - [ ] **One node tag in both roots.** `node_tag` is set in `bootstrap/` and in `infra-approval/`; if
   the two differ, every approved run ends with a denied dry run. Both commands must print `project44`:
   ```bash
