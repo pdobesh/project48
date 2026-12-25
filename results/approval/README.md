@@ -39,15 +39,16 @@ From the repository root, for the date folder you are about to add (`D=results/a
 
 ```bash
 grep -rnE '(^|[^0-9a-fA-F])[0-9]{12}([^0-9a-fA-F]|$)' "$D"          # no account ID (12 digits)
-grep -rnE 'i-[0-9a-f]{5,}' "$D"                                    # no full instance ID
+grep -rnE '(^|[^A-Za-z0-9]|\\[nrt])i-[0-9a-f]{5,}' "$D"                    # no full instance ID
 grep -rnE 'AKIA|ASIA|AAAA[A-Za-z0-9+/=]{20,}' "$D"                 # no key and no task token
 grep -rnE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}' "$D"     # no e-mail address
-grep -rnE ':user/|C:\\Users|/Users/|/home/' "$D"                   # no IAM user, no home path
+grep -rnE ':user/[^<]|C:\\Users|/Users/|/home/' "$D"                   # no IAM user, no home path
 grep -rniE "$APPROVER_USER" "$D"                                   # your own IAM user name (set it first)
 grep -rniE '"(sessionIssuer|arn)"' "$D"                            # reads the ARNs left, by eye
 ```
 
-Every command must print nothing, except the last one: read what it prints. Set `APPROVER_USER` in the
+Every command must print nothing, except the last one: read what it prints. A hit of the first one can
+be the all-digit last group of a command UUID: read it before you treat it as a leak. Set `APPROVER_USER` in the
 shell for the check; do not write it in any file. Then run the `public-repo-security` agent on the
 working tree (CLAUDE.md, "Security gate"); the commit touches `results/`.
 

@@ -4,14 +4,17 @@ A proposal from the agent becomes a change request. A human sees the evidence an
 rejects. Only an approved, pre-defined runbook step runs on the node, and a workflow role runs it,
 never the agent. Every state leaves a record in a bucket with Object Lock.
 
-Status: Session A started 2026-12-16 (owner's go-ahead). The tree is a copy of `project47` at
+Status (2026-12-25): everything that needs no AWS is written and merged (pull requests up to #46), and
+`bootstrap/` and `infra-approval/` are applied. Phase 6 has not started. Session A started 2026-12-16
+(owner's go-ahead). The tree is a copy of `project47` at
 `ba1c969` (= `project46` at `6a35da8`) with a fresh history, as `project47` started from
 `project46`. Brief 7 work still lands in `project47` until that brief ends; it is brought over in
 one pull request (section 2, "Order"). Working folder: `C:\pokusy\project48`.
 Repository: `pdobesh/project48`, **public**, same rules as `project45`.
 Brief: version 2 (replaces the version of 13 December).
 
-Progress (2026-12-16; repository created and protected by `main-protection`; nothing applied).
+Progress (2026-12-16; repository created and protected by `main-protection`; nothing applied on that day; later applies are
+noted below).
 Written with tests, without AWS:
 - Phase 1: skeleton, `CLAUDE.md`, `README.md`, guard rails, security agent, `checks.yml` (runs
   `terraform test` for `bootstrap/`, `infra/` and `infra-approval/`); the four new roles and the
