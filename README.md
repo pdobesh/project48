@@ -11,7 +11,7 @@ up to B3 and `project47` at `016726a` (the agent code `agent/`, the root `infra-
 roles in `bootstrap/`) are brought over, so that `bootstrap/` does not destroy the roles of Brief 7
 that share its state (PLAN.md, section 2).
 
-Status (2026-12-22): everything that needs no AWS is written, with tests:
+Status (2026-12-25): everything that needs no AWS is written, with tests:
 - the roles in `bootstrap/`;
 - the runbook document and its parameter test;
 - the workflow definition and its graph test;
@@ -23,18 +23,39 @@ Status (2026-12-22): everything that needs no AWS is written, with tests:
 - [docs/oversight.md](docs/oversight.md) and
   [ADR 0008](docs/adr/0008-approval-workflow.md).
 
-The owner has applied `infra-approval/` (first on 2026-12-18) and `bootstrap/` (last on 2026-12-22,
-the Brief 8 denies of `rl-operator`). The checkpoints of Phases 1 and 3 are met against
-AWS, and that of Phase 4 on the cases gateway. On 2026-12-22 a `dev` proposal was rejected with
-`tools/approve.py` and another one timed out. Each ended in "no action", with its audit records.
-Still open: `tools/list` on the live gateway as `rl-agent`, and the runs of Phase 6 (after Briefs 3, 4
-and 7). The progress notes at the top of [PLAN.md](PLAN.md) have the details.
+The owner has applied `infra-approval/` (first on 2026-12-18, last on 2026-12-24) and `bootstrap/` (by
+2026-12-23, with `node_tag = project44`); on 2026-12-24 both plans showed no changes. The checkpoints
+of Phases 1 and 3 are met against AWS, and that of Phase 4 on the cases gateway. On 2026-12-22 a `dev`
+proposal was rejected with `tools/approve.py` and another one timed out. Each ended in "no action",
+with its audit records.
+Still open: `tools/list` on the live gateway as `rl-agent`, a live proposal (the agent does not submit
+one yet, PLAN.md, open point 17), the drills (open points 12 and 15) and the runs of Phase 6, which
+need Brief 4's node. The progress notes at the top of [PLAN.md](PLAN.md) have the details.
 
 **One person holds every role here.** The owner proposes (through the agent), deploys and approves.
 The separation of roles is shown, not practised. By default MFA on `rl-approver` keeps the approval a human
 step. **This lab runs with `approver_require_mfa = false`** (the owner's choice, set in the gitignored
 `terraform.tfvars`): the approval is then a procedure, not a control, because anything on the laptop that
 holds the approver's access key could approve a proposal. `docs/oversight.md` says so.
+
+## Run table
+
+**Not filled: none of the Phase 6 runs has been done** ([docs/runs.md](docs/runs.md)).
+
+| Run | Origin | Proposal | Decision | Outcome | Time to decision |
+|---|---|---|---|---|---|
+| 1 | | | | | |
+| 2 | | | | | |
+| 3 | | | | | |
+| 4 | | | | | |
+| 5 | | | | | |
+| 6 | | | | | |
+| 7 (extra: wrong `--shown`) | | | | | |
+| 8 (extra: switch off after submission) | | | | | |
+
+## Session cost
+
+**Not measured yet.** Estimate: under 1 USD of credits (PLAN.md, section 8).
 
 ## Brief 8 in this tree
 
@@ -165,7 +186,7 @@ and 4 have been done since (`project43`, `project44`), with their own names and 
 ## Checks with the read-only profile (local)
 
 ```powershell
-python tools/check_golden.py         # Access Analyzer validation + IAM policy simulator on the golden files (283 pairs)
+python tools/check_golden.py         # Access Analyzer validation + IAM policy simulator on the golden files (288 pairs)
 python tools/check_state_machine.py  # Step Functions validation of the rendered rl-approval definition
 python tools/check_ssm_docs.py       # after the apply: the deployed rl-* documents against the repository
 ```

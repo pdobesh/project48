@@ -42,7 +42,8 @@ green `checks`. It does not stop the account administrator.
 1. The agent calls `submit_proposal` on a gateway. The function checks schema 2, the change request
    rules, the kill switch, and every evidence ID against its text. It also limits open proposals
    to three, then starts `rl-approval`. The origin (`dev` or `live`) comes from the function's
-   `ORIGIN`, which Terraform sets. A caller cannot choose it.
+   `ORIGIN`, which Terraform sets. A caller cannot choose it. As of 2026-12-25 the live agent does not
+   call `submit_proposal` yet (PLAN.md, open point 17): only `dev` proposals have been made.
 2. `Validate` checks everything again: anyone who can start an execution has bypassed the function.
    It takes the origin from the execution input, so there the control is IAM: only `rl-proposal-fn`
    (the two proposal functions) and the owner's administrator identity may start an execution.

@@ -60,7 +60,7 @@ REGION = "eu-north-1"
 # The same shapes as tools/redact_ssm_commands.py: an instance ID keeps its last 4 characters.
 # The lookbehind does not exclude "-", so an ID inside a name such as node-i-<id> is shortened too.
 INSTANCE = re.compile(r"(?<![A-Za-z0-9])i-([0-9a-f]{8}|[0-9a-f]{17})(?![0-9a-f])")
-HOST = re.compile(r"\bip-[0-9]{1,3}(-[0-9]{1,3}){3}(\.[A-Za-z0-9-]+)*")
+HOST = re.compile(r"(?<![A-Za-z0-9])(ip|ec2)-[0-9]{1,3}(-[0-9]{1,3}){3}(\.[A-Za-z0-9-]+)*")
 # Not part of a longer dotted number (1.2.3.4.5), but a full stop before or after it is fine.
 IPV4 = re.compile(r"(?<![0-9])(?<![0-9]\.)([0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9]|\.[0-9])")
 # What must not survive: an instance ID longer than 4 characters, an IPv4 address.

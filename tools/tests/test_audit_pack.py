@@ -344,6 +344,9 @@ def test_redaction_shortens_instance_ids_and_masks_host_names_and_addresses():
     ("version 1.2.3.4.5", "version 1.2.3.4.5"),
     ("name.10.0.1.23 up", "name.<ip> up"),
     ("v1.2.3.4.5 and 10.0.1.23.5", "v1.2.3.4.5 and 10.0.1.23.5"),
+    ("see ec2-13-51-20-30.eu-north-1.compute.amazonaws.com.", "see <host>."),
+    ("job_ip-10-0-1-23 done", "job_<host> done"),
+    ("zip-1-2-3-4", "zip-1-2-3-4"),
 ])
 def test_redaction_masks_at_the_end_of_a_sentence_and_inside_a_name(text, expected):
     record = {"seq": 2, "state": "dry-run", "data": {"stdout": text}}

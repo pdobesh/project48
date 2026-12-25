@@ -190,11 +190,13 @@ Two limits to know about, from the code:
   minutes before the next run with the same step.
 - Three or more executions in `RUNNING` make `submit_proposal` answer `too_many_open`. Decide or
   time out earlier proposals first.
+- Leave at least 10 minutes between two approvals, and between two rejections: otherwise
+  `audit_pack.py` finds two calls of the same kind and attaches none.
 
 ## The procedure of every run
 
 Every run follows steps 1 to 8. The sections of the runs below give only what differs. `RUN` is the
-folder of the run: `RUN=$OUT/run-N`.
+folder of the run. Before step 1, set it and make the folder: `RUN=$OUT/run-N; mkdir -p "$RUN/negative"`.
 
 **1. Check the start state** (reader and approver):
 
@@ -455,13 +457,15 @@ rm -f tfplan
 cd ..
 ```
 
-(`tools/apply.py infra-approval` does the same with the checks.) Check:
+(`tools/apply.py infra-approval` does the same with the checks, but refuses while `results/` holds
+uncommitted files; use the commands above.) Check:
 the one-liner of "Before run 1" prints `120`. A new execution takes the new definition; one that
 runs already keeps its old one, so apply with nothing waiting.
 
 Steps: 1 to 4 as usual (read `show` in full and keep the hash as `SHOWN`; do not decide), then:
 
 ```bash
+EXEC=${SM/:stateMachine:/:execution:}:$PID
 sleep 150                                                            # longer than 120 s, plus the outcome record
 $PY tools/approve.py --profile rl-approver list                      # nothing waits any more
 aws.exe stepfunctions describe-execution --profile default --region $REGION --execution-arn "$EXEC" \
@@ -475,7 +479,8 @@ $PY tools/approve.py --profile rl-approver approve "$PID" --shown "$SHOWN" --rea
   | grep -E '^(refused|WARNING|approved)' | tee "$RUN/negative/late-approve.txt"
 ```
 
-Expect: `refused: the proposal does not wait for a decision (status DONE)`, and the exit code 1. The task
+Expect: `refused: the proposal does not wait for a decision (status DONE)`. `approve.py` exits 1; in
+this pipeline `echo ${PIPESTATUS[0]}` right after it shows that. The task
 token was removed when the outcome was written, so `approve.py` refuses before it calls Step
 Functions. The call that Step Functions itself refuses (`TaskTimedOut`) is reachable only in the one
 or two seconds between the timeout and the outcome record; do not try to hit it.
@@ -528,8 +533,8 @@ How to get a dev proposal, in this order of preference:
    `ORIGIN`; check that `list` shows origin `dev` and the ID starts with `dev-`. Without the agent,
    the owner runs `$PY -m agent.propose c001` (Phase 4's tool; owner only, as it starts an
    `rl-approval` execution through `rl-proposal-dev`). It makes the same call as `rl-triage`, with no
-   model, takes the cases gateway URL from `--endpoint` or `RL_CASES_GATEWAY_URL` and prints the
-   `proposal_id`.
+   model, takes the cases gateway URL from `--endpoint` (from WSL, `RL_CASES_GATEWAY_URL` reaches
+   `python.exe` only with `WSLENV=RL_CASES_GATEWAY_URL`) and prints the `proposal_id`.
 2. By hand, if the agent cannot call it. A hand-made start skips `rl-proposal-dev`, so the workflow's
    `Validate` checks everything again (schema 2, the rules, the evidence IDs against the case
    index, the execution name). The helper makes the name and the input without AWS:
@@ -801,14 +806,17 @@ sends it, and only from `rl-approval`.
 | `refused` / `not_a_change_request` or `schema` | the proposal is not a runbook or revert request in schema 2 | read `details`; a prompt problem, not an infrastructure one |
 | `{"status": "duplicate"}` | the same alert, cause and step in this 10-minute bucket, or the execution name exists | wait 10 minutes; `describe-execution` on the ID shows the old one |
 | `refused` / `too_many_open` | three proposals wait | decide or time them out |
-| `approve.py`: `no proposal <id>` | wrong ID, or the proposal failed `Validate` before `received` | check `list`; an `invalid` execution has an outcome record only |
+| `approve.py`: `no proposal <id>` | wrong ID, or the execution has not written its item yet | check `list` |
+| `refused` / `unavailable` | an AWS call of the function failed; `details` holds the error code | read `/aws/lambda/rl-proposal-<origin>`; try again |
 | `approve.py`: `the proposal does not wait for a decision (status X)` | decided, timed out, or not yet registered (`RECEIVED`) | wait a few seconds if `RECEIVED`; otherwise it is over |
 | `approve.py`: `the evidence cannot be shown: ...` | `show` cannot read or verify an evidence object | do not approve; the workflow would refuse the hash anyway |
 | `show`: `WARNING: this differs from the hash the workflow stored` | the evidence or the code changed since `Validate` | do not approve; an approval of it executes nothing |
+| outcome `dry_run_failed` or `execute_failed` while the SSM command is still `Pending` or `InProgress` | the workflow polls for about two minutes (24 rounds of 5 s), shorter than the 60 s delivery plus 120 s run limits of the command; on a slow node the command may still finish afterwards | check `list-commands` for its final status before repeating the run; after `execute_failed` no verify ran, so check the node |
 | outcome `reason` `error`, with `state` and `error` | a state or function failed | read the Lambda log group `/aws/lambda/rl-approval-<name>` and `get-execution-history`; the first run is where the PLAN.md risks (permissions of `rl-approval-fn` on the audit bucket, the `aws:PrincipalArn` condition, JSONata) appear. Add exactly the denied action in a new permissions pull request; never widen a role |
 | execution status `FAILED` or `TIMED_OUT` | the workflow itself broke (the one-state Catch missed it) or ran over 7200 s | read the history; this is a finding for PLAN.md section 10 |
 | `audit_pack.py` prints `FAIL ... prev_sha256` or `... versions` | the chain or the bucket does not hold | do not publish the pack; this is the finding the audit exists for |
 | `audit_pack.py`: `no audit records` | wrong `--date` (UTC), or a record function failed | drop `--date`; check the Lambda logs |
 | `audit_pack.py`: `cannot build the pack: ... survived redaction` (exit 2) | a record holds the account ID, a full instance ID or an IPv4 address in a shape the masks miss; nothing was written | do not copy the record by hand; give the mask in `tools/audit_pack.py` that shape, with a test, in a pull request, then build the pack again |
-| pack has no `cloudtrail-approval.json` for an approval | CloudTrail had not delivered it, or two matching calls | wait and run the pack again; the summary says which |
+| pack has no `cloudtrail-approval.json` for an approval | CloudTrail had not delivered it, or two matching calls | if not delivered yet, wait and run the pack again; with two matching calls running again does not help: note it in the run summary. The summary says which |
+| `show`: `the item holds no record` (`approve` or `reject`: status `DONE`) | the proposal failed `Validate` | an `invalid` execution has an outcome record only |
 | `redact_ssm_commands.py` exits 1 | an identifier survived | read what it says; fix the cause, do not loosen the check |
