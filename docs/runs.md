@@ -156,7 +156,16 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
   Zero or two instances end every approved run as `no_target` (decision R5): stop a second one first.
   The node has `rl-backup.timer` and `rl-backup.service`, and the drills of Brief 4 work. For a live run it
   also carries the tag `RlLiveTarget = true`, which the live tool looks for (`project47`, PLAN.md, step 13).
-  The command must print `1`:
+  `project44` does not set that tag (2026-12-26). Add it after each session start, as `tf-admin`, or add
+  `RlLiveTarget = "true"` to the node's tags in `project44/infra/main.tf` once:
+  ```bash
+  ID=$(aws.exe ec2 describe-instances --profile default --region $REGION \
+    --filters Name=tag:Project,Values=project44 Name=instance-state-name,Values=running \
+    --query "Reservations[].Instances[].InstanceId" --output text | tr -d '\r')
+  aws.exe ec2 create-tags --profile tf-admin --region $REGION --resources "$ID" --tags Key=RlLiveTarget,Value=true
+  ```
+  The command must print `1`, also without its `Project` filter (the live tool reads any node with
+  that tag):
   ```bash
   aws.exe ec2 describe-instances --profile default --region $REGION \
     --filters Name=tag:Project,Values=project44 Name=tag:RlLiveTarget,Values=true \
@@ -238,6 +247,10 @@ alerts() { node project44-rl-evidence "Profile=alerts,Pod=none"; }
 ```
 
 Their raw output is not redacted: do not commit it.
+
+The agent has runbooks only for the lab's alert names (`gateway/alert_rules.sample.yaml`), so give
+`<agent run>` `DatabaseBackupStale` for the `silent-stop` drill and `NodeFilesystemAlmostFull` for the
+`disk-full` drill, as `project47`'s `tools/drill.py` does. The records carry those names.
 
 | Runs | `<drill start>`, then repeat `alerts` until it is `firing` | `<drill reset>` |
 |---|---|---|
@@ -396,15 +409,15 @@ Expect, in the audit records (`count` 6):
 | 1 | `001-decision.json` | `decision` `approved`, `shown_sha256` equal to `shown_sha256` of record 0, your `reason`, `approver` `<approver>` |
 | 2 | `002-dry-run.json` | `status` `Success`, `stdout` has `timer enabled: enabled`, `timer active: inactive`, `execute would run: systemctl reset-failed ...` |
 | 3 | `003-execute.json` | `status` `Success`; `stdout` ends with the timer state after the restart |
-| 4 | `004-verify.json` | `status` `Success`; `stdout` ends with `OK` and `last backup result: success` |
+| 4 | `004-verify.json` | `status` `Success`; `stdout` has `last backup result: success` and ends with `OK` |
 | 5 | `005-outcome.json` | `count` 6; `outcome` = `{decision: approved, action: executed, reason: verified}` |
 
 `cloudtrail-approval.json`: `SendTaskSuccess`, `mfaAuthenticated` `"true"` (`"false"` when
 `approver_require_mfa` is false, this lab's setting), the issuer the role `rl-approver`.
 
 Also expected: `ssm-commands.json` has exactly 3 commands for this proposal, `Mode` `dry-run`,
-`execute`, `verify` in that order, each with `Comment` equal to `$PID`; the alert clears; the node's
-backup timer has a next run. The table item `rl-proposals` is `DONE`.
+`execute` and `verify` (sent in that order by `RequestedDateTime`; the file may list the newest first),
+each with `Comment` equal to `$PID`; the alert clears; the node's backup timer has a next run. The table item `rl-proposals` is `DONE`.
 
 Evidence to save: `run-1/{summary.md, records/, cloudtrail-approval.json, ssm-commands.json}`.
 
@@ -430,7 +443,7 @@ trivially: that would be a weak run, so check `002` shows a candidate. `ssm-comm
 |---|---|
 | Purpose | A rejection leaves no action |
 | Origin | `live` |
-| Proposal | any runbook step (use `backup_stale` again, after 10 minutes since run 1, or the disk step) |
+| Proposal | any runbook step: the disk step, with the `disk-full` drill of step 2 (or `backup_stale` again with the `silent-stop` drill, 10 minutes after run 1) |
 | Decision | reject |
 
 Step 5 is `reject --reason "<why>"`. The reason is yours; make it the true one (for example that the
@@ -545,7 +558,7 @@ cd ..
 
 The last plan must end with `exit 0` and "No changes". Exit 2 means a difference: find it, do not
 apply to hide it. The one-liner of "Before run 1" prints `1800` again. Save the last lines of the
-clean plan in `$OUT/negative/clean-plan.txt` after replacing any account ID (`sed
+clean plan in `$OUT/negative/clean-plan.txt` (first `mkdir -p "$OUT/negative"`) after replacing any account ID (`sed
 's/[0-9]\{12\}/<ACCOUNT_ID>/g'`) and reading the file.
 
 ### Run 6: dev, any, approve, stops after the dry run
@@ -805,7 +818,8 @@ the outcome record shows them:
 | `invalid` | none | none | `Validate` refused the input; `problems` lists why. There is no `received` record | |
 | `error` | the decision or `none` | `none`, `unknown`, or `executed` | an unexpected failure; `state` and `error` name where | |
 
-`action` is `none` in every row except the ones that ran something. `unknown` (a failure at or after
+`action` is `none` in every row except those that ran something (`dry_run_only`, `executed`,
+`executed_with_error`, possibly `unknown`) and `recorded_for_human`. `unknown` (a failure at or after
 `SendExecute`) and `executed_with_error` mean the node may have changed: read the SSM output before
 you do anything else.
 
