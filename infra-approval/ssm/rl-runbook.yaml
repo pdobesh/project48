@@ -106,7 +106,7 @@ mainSteps:
           }
 
           max_use() {
-            df -P /var/log /var/lib 2>/dev/null |
+            df -P /var/log /var/lib /var/lib/rl-drill 2>/dev/null |  # the drill has its own mount
               awk 'NR > 1 { sub(/%/, "", $5); if ($5 + 0 > m) m = $5 + 0 } END { print m + 0 }'
           }
 
