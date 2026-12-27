@@ -49,7 +49,7 @@ Who does what in this file:
 
 | Word | Meaning |
 |---|---|
-| agent | `rl-agent` through the live gateway, or `rl-triage`/`rl-agent` through the cases gateway (dev), calling the tool `proposal___submit_proposal`. Its Brief 7 run command is written `<agent run>` below. |
+| agent | `rl-agent` through the live gateway, or `rl-triage`/`rl-agent` through the cases gateway (dev), calling the tool `proposal___submit_proposal`. Its Brief 7 run command is written `<agent run>` below. For a live run it is, run by the owner from an up-to-date checkout of `project47`'s `main`, `$PY tools/triage.py --alert <name> --submit --runtime-id <rl_agent-...>` (profile `rl-operator`). |
 | operator | the owner, starting or resetting a drill (the commands of Brief 3 or 4, written `<drill start>` and `<drill reset>`). Not as `rl-operator`: that role sends no command (it may invoke the endpoint `live` and set the kill switch; the rest of its policy is Brief 8's denies). The drill documents are `project43-rl-drill` (Brief 3) and `project44-rl-drill` (Brief 4), sent by `project43-rl-operator` and `project44-rl-operator`. Phase 6 uses Brief 4's node and its drills, sent with `project44-rl-drill` (the node tag `node_tag = project44`; PLAN.md, open point 13). |
 | approver | the owner, `tools/approve.py` with the profile `rl-approver` (MFA code under 15 minutes old, unless `approver_require_mfa` is false). |
 | owner (admin) | the owner with `tf-admin` (applies of `bootstrap/`; a hand-made `start-execution`, which the apply role may not do: PLAN.md, open point 10) or with `rl-apply` (applies of `infra-approval/`; the kill switch). |
@@ -156,8 +156,8 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
   Zero or two instances end every approved run as `no_target` (decision R5): stop a second one first.
   The node has `rl-backup.timer` and `rl-backup.service`, and the drills of Brief 4 work. For a live run it
   also carries the tag `RlLiveTarget = true`, which the live tool looks for (`project47`, PLAN.md, step 13).
-  `project44` does not set that tag (2026-12-26). Add it after each session start, as `tf-admin`, or add
-  `RlLiveTarget = "true"` to the node's tags in `project44/infra/main.tf` once:
+  `project44` sets it itself (`infra/main.tf` on its `main`, seen 2026-12-27), so a session started from
+  `main` needs nothing more. Only for a node without it, add the tag as `tf-admin`:
   ```bash
   ID=$(aws.exe ec2 describe-instances --profile default --region $REGION \
     --filters Name=tag:Project,Values=project44 Name=instance-state-name,Values=running \
@@ -257,11 +257,14 @@ The agent has runbooks only for the lab's alert names (`gateway/alert_rules.samp
 | 1 | `drill silent-stop inject`; `BackupTooOld`, about 11 to 17 minutes | `drill silent-stop cleanup` (waits up to 6 minutes for a backup), then `alerts` |
 | 2, 3 | `drill disk-full inject`; `DrillFilesystemAlmostFull`, about 2 to 3 minutes | `drill disk-full cleanup`, `drill disk-full verify`, then `alerts` |
 
-**3. Let the agent propose** (agent): run `<agent run>` on the live endpoint. The tool result must be
+**3. Let the agent propose** (agent): run `<agent run>` on the live endpoint. The answer must carry,
+under the key `submission`,
 
 ```json
 {"status": "submitted", "proposal_id": "live-0123456789abcdef0123456789abcdef"}
 ```
+
+`not_sent` means the agent proposed no change: read its summary and do not go on.
 
 Set the ID: `PID=live-<the 32 hex digits>`. Other answers: [When something goes wrong](#when-something-goes-wrong).
 
@@ -572,13 +575,23 @@ clean plan in `$OUT/negative/clean-plan.txt` (first `mkdir -p "$OUT/negative"`) 
 
 How to get a dev proposal, in this order of preference:
 
-1. The agent on the cases gateway calls `proposal___submit_proposal` (Brief 7's agent, `rl-triage`
-   or `rl-agent`, on a case such as c001 or c011). The origin `dev` comes from the function's
-   `ORIGIN`; check that `list` shows origin `dev` and the ID starts with `dev-`. Without the agent,
-   the owner runs `$PY -m agent.propose c001` (Phase 4's tool; owner only, as it starts an
-   `rl-approval` execution through `rl-proposal-dev`). It makes the same call as `rl-triage`, with no
-   model, takes the cases gateway URL from `--endpoint` (from WSL, `RL_CASES_GATEWAY_URL` reaches
-   `python.exe` only with `WSLENV=RL_CASES_GATEWAY_URL`) and prints the `proposal_id`.
+1. The owner runs `$PY -m agent.propose c001` (`c011` for the disk step; Phase 4's tool, owner only,
+   as it starts an `rl-approval` execution through `rl-proposal-dev`). No model is involved: it calls
+   `proposal___submit_proposal` on the cases gateway as `rl-triage`. The agent of Brief 7 submits only
+   in a live run, so it is not used here. The origin `dev` comes from the function's `ORIGIN`; check
+   that `list` shows origin `dev` and the ID starts with `dev-`. The tool takes the cases gateway URL
+   from `--endpoint` (from WSL, `RL_CASES_GATEWAY_URL` reaches `python.exe` only with
+   `WSLENV=RL_CASES_GATEWAY_URL`) and prints the `proposal_id`.
+   The URL, without writing it anywhere (if these calls are refused, take it from
+   `terraform.exe output -json cases_gateway` in `infra/`, as `rl-plan`):
+
+   ```bash
+   GWID=$(aws.exe bedrock-agentcore-control list-gateways --profile default --region $REGION \
+     --query "items[?starts_with(name,'rl-tools-cases')].gatewayId" --output text | tr -d '\r')
+   GW=$(aws.exe bedrock-agentcore-control get-gateway --profile default --region $REGION \
+     --gateway-identifier "$GWID" --query gatewayUrl --output text | tr -d '\r')
+   $PY -m agent.propose c001 --profile rl-triage --endpoint "$GW"      # owner only
+   ```
 2. By hand, if the agent cannot call it. A hand-made start skips `rl-proposal-dev`, so the workflow's
    `Validate` checks everything again (schema 2, the rules, the evidence IDs against the case
    index, the execution name). The helper makes the name and the input without AWS:
@@ -662,11 +675,11 @@ $PY tools/kill_switch.py off --profile rl-apply          # owner; prints "... = 
 $PY tools/approve.py --profile rl-approver approve "$PID" --shown "$SHOWN" --reason "<why>"
 ```
 
-Then the new submission: run `<agent run>` again for the same alert, within the same 10 minutes. Expect
-the live tool or `submit_proposal` to refuse: `{"status": "refused", "reason": "agent_disabled", ...}`
-from `submit_proposal` (it reads the switch before looking for duplicates). If the agent cannot even
-read evidence because the live tool is off too, the refusal is earlier; note which one you saw and
-save the agent's output without secrets in `run-8/negative/new-submission.txt` (read it first).
+Then the new submission, in two steps. Run `<agent run>` again for the same alert: its first tool
+answers `agent disabled`, the run ends as `escalate` with the reason `agent_disabled`, and nothing is
+submitted. To see `submit_proposal` refuse by itself, run `$PY -m agent.propose c001` (owner only; it
+reads the same switch): expect `{"status": "refused", "reason": "agent_disabled", ...}`. Save both
+outputs without secrets in `run-8/negative/new-submission.txt` (read it first).
 
 When done, switch it back: `$PY tools/kill_switch.py on --profile rl-apply`, then
 `$PY tools/kill_switch.py status --profile default` must print `true`. Do not leave it off.
