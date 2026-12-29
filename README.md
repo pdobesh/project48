@@ -13,8 +13,8 @@ that share its state (PLAN.md, section 2).
 
 Status (2026-12-29): the code, the tests and the documents are written, `bootstrap/` and `infra-approval/`
 have been applied, and runs 2 to 8 of Phase 6 are done, with their records in
-[results/approval/](results/approval/). Run 1 is not done (see "What the runs showed"). Still open: the
-negative checks against AWS, the session cost, the removal of the lab, and `tools/list` on the live gateway
+[results/approval/](results/approval/). Run 1 is not done (see "What the runs showed"). The negative checks are in
+[results/approval/2026-12-29/negative/](results/approval/2026-12-29/negative/). Still open: the session cost, the removal of the lab, and `tools/list` on the live gateway
 as `rl-agent`. The progress notes at the top of [PLAN.md](PLAN.md) have the history.
 
 The live proposals came from the agent of `project47`, which submits a checked answer since 2026-12-26
