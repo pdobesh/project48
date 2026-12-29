@@ -66,12 +66,17 @@ results/approval/
       ssm-commands.json           list-commands for rl-runbook, this proposal only; an empty list when
                                   nothing was sent
       negative/                   what this run showed was refused: late-approve.txt (run 5),
-                                  wrong-hash.txt (run 7), new-submission.txt (run 8)
-    ssm-commands.json             the whole rl-runbook history of the date, once, at the end
+                                  wrong-hash.txt (run 7). Run 8 holds approve.txt, the approval that was
+                                  sent; a refused new submission was not recorded
+    ssm-commands.json             the whole rl-runbook history, once, at the end (2026-12-29: all dates)
     negative/                     the checks of the whole brief
       checks.md                   tools/check_negative.py --save: every line as expected, none skipped for rl-operator
       operator-send-command-denied.txt   the real send-command by rl-operator, refused
+      operator-send-command.md    the command behind that refusal
+      ci-apply.txt                the rl-ci-apply row, read from the bucket policy
+      summary.md                  what these files show and what they do not
       clean-plan.txt              the last lines of the plan after the timeout went back to 1800
+                                  (not saved for these runs, ../../README.md, "Not done")
 ```
 
 `run-N/summary.md` starts with this block (fill it from the records, not from memory):

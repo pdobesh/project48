@@ -13,10 +13,10 @@ that share its state (PLAN.md, section 2).
 
 Status (2026-12-29): the code, the tests and the documents are written, `bootstrap/` and `infra-approval/`
 have been applied, and runs 2 to 8 of Phase 6 are done, with their records in
-[results/approval/](results/approval/). Run 1 is not done (see "What the runs showed"). The negative checks are in
-[results/approval/2026-12-29/negative/](results/approval/2026-12-29/negative/). Still open: the removal of the lab
-(see "Removal") and `tools/list` on the live gateway
-as `rl-agent`. The progress notes at the top of [PLAN.md](PLAN.md) have the history.
+[results/approval/](results/approval/). The negative checks are in
+[results/approval/2026-12-29/negative/](results/approval/2026-12-29/negative/). The lab is not removed yet
+(see "Removal"), and not everything the plan asks for was done (see "Not done"). The progress notes at the
+top of [PLAN.md](PLAN.md) have the history.
 
 The live proposals came from the agent of `project47`, which submits a checked answer since 2026-12-26
 when the operator asks for it. This tree's `agent/` does not have that change until Brief 7 is brought over.
@@ -40,7 +40,10 @@ holds the approver's access key could approve a proposal. `docs/oversight.md` sa
 | 7 (extra: wrong `--shown`) | live | `release_deleted_open_files` | approved | none, hash_mismatch | 69 s | 0 |
 | 8 (extra: switch off after submission) | live | `release_deleted_open_files` | approved | none, agent_disabled | 440 s | 0 |
 
-Records, SSM history and the refusals are in `results/approval/<date>/run-<n>/`. After a rejection and a
+Records, SSM history and the refusals are in `results/approval/<date>/run-<n>/`. The whole
+`rl-runbook` history is in
+[results/approval/2026-12-29/ssm-commands.json](results/approval/2026-12-29/ssm-commands.json): four commands,
+the dry run of run 6 and the dry run, execute and verify of run 2. After a rejection and a
 timeout nothing was sent to the node. A `dev` proposal got its dry run and nothing more. Only run 2 has an
 `execute`. The late `approve` of run 5 was refused (`run-5/negative/late-approve.txt`). The Step Functions
 execution status is `SUCCEEDED` on every path: the outcome record is the proof. The times to decision are
@@ -68,8 +71,28 @@ records show `MFA false`.
 
 Deviations from [docs/runs.md](docs/runs.md): run 1 is left out; run 6 used `python -m agent.propose c001`
 while a disk drill was active; the proposals were made through helper scripts that ask before approving;
-the timeout of run 5 was applied with `tools/apply.py`. A separate clean plan after the timeout went back
-to 1800 s was not saved (the deployed value was read back: 1800).
+the timeout of run 5 was applied with `tools/apply.py`. `tools/check_ssm_docs.py` on 2026-12-29:
+`rl-runbook` matches the repository; `rl-evidence` differs, because it is applied from `project47` and this
+tree still has the older copy.
+
+## Not done
+
+- **Run 1** (the approved restart of the backup timer): the agent proposed no step (above). Five of the six
+  planned runs are recorded, and the two extra ones.
+- **`propose_pr` against AWS.** Run 4 rejected the same disk step as run 3, not a `propose_pr` or another step. That branch of the
+  workflow (`RecordForHuman`) has no run and no test of its own; only the parts around it are tested (the
+  Cedar permit, the proposal rules, rendering, `tools/open_pr.py`).
+- **Run 8, second half.** A new submission with the switch off was not tried against AWS. The refusal
+  (`agent_disabled`) has a unit test (`gateway/tests/test_proposal_handler.py`).
+- **The clean plan after the timeout went back to 1800.** Not saved; the deployed value was read back (1800).
+  Tried on 2026-12-29: as `rl-plan` the plan fails, because the role lacks `states:ListStateMachineVersions`;
+  with the read-only user it did not finish in ten minutes on this laptop and was stopped.
+- **`tools/list` on the live gateway as `rl-agent`.** No listing was saved: only the running agent can assume
+  that role. The agent submitted the live proposals of runs 2 to 5, 7 and 8 through the live gateway, so the
+  tool is there for it.
+- **The `Retry` on a missing command invocation** (PLAN.md, section 10): no task failed in run 2, so the exact
+  error name is still not confirmed.
+- **The session cost** (below).
 
 ## Session cost
 
