@@ -14,7 +14,8 @@ that share its state (PLAN.md, section 2).
 Status (2026-12-29): the code, the tests and the documents are written, `bootstrap/` and `infra-approval/`
 have been applied, and runs 2 to 8 of Phase 6 are done, with their records in
 [results/approval/](results/approval/). Run 1 is not done (see "What the runs showed"). The negative checks are in
-[results/approval/2026-12-29/negative/](results/approval/2026-12-29/negative/). Still open: the session cost, the removal of the lab, and `tools/list` on the live gateway
+[results/approval/2026-12-29/negative/](results/approval/2026-12-29/negative/). Still open: the removal of the lab
+(see "Removal") and `tools/list` on the live gateway
 as `rl-agent`. The progress notes at the top of [PLAN.md](PLAN.md) have the history.
 
 The live proposals came from the agent of `project47`, which submits a checked answer since 2026-12-26
@@ -72,8 +73,13 @@ to 1800 s was not saved (the deployed value was read back: 1800).
 
 ## Session cost
 
-**Not read from Billing yet.** Estimate: under 1 USD of credits (PLAN.md, section 8). The node ran several
-times over three days, more than the two hours of the estimate.
+**Not read from Billing** (the owner's choice, 2026-12-29). Estimate: under 1 USD of credits (PLAN.md,
+section 8). The node ran several times over three days, more than the two hours of the estimate.
+
+## Removal
+
+**Not removed yet.** Decided on 2026-12-29: wait until the Object Lock of the last audit records has expired
+(7 days, so from 2027-01-06) and then destroy, without the governance bypass.
 
 ## Brief 8 in this tree
 
