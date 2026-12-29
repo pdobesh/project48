@@ -70,7 +70,7 @@ Check each item and tick it. Nothing is skipped because an earlier phase "looked
   `proposal` on each gateway and one Cedar permit per gateway
   (`infra-approval/policies/*_submit_proposal.cedar.tftpl`). The owner applied it on 2026-12-18 and
   again on 2026-12-21. `tools/list` was checked on the cases gateway as `rl-triage` (2026-12-21); on
-  the live gateway as `rl-agent` it is still open (PLAN.md, progress notes, Phase 4).
+  the live gateway as `rl-agent` no listing was made (only the running agent can assume the role).
 - [ ] **Local checks green.** From the repository root (no AWS):
   `$PY -m pytest -q -p no:cacheprovider` and `$PY tools/package_lambda.py approval`.
   The graph test (`approval/tests/test_state_machine_graph.py`) and the SSM test must be green on
@@ -564,6 +564,8 @@ apply to hide it. The one-liner of "Before run 1" prints `1800` again. Save the 
 clean plan in `$OUT/negative/clean-plan.txt` (first `mkdir -p "$OUT/negative"`) after replacing any account ID (`sed
 's/[0-9]\{12\}/<ACCOUNT_ID>/g'`) and reading the file.
 
+Found on 2026-12-29: as `rl-plan` this plan fails, because the role lacks `states:ListStateMachineVersions`.
+
 ### Run 6: dev, any, approve, stops after the dry run
 
 | | |
@@ -725,6 +727,7 @@ without a cache (`ReadKillSwitch`), so the order is exact.
    (runs 1, 2 and 6), `execute` 2 and `verify` 2 (runs 1 and 2). Runs 3, 4, 5, 7 and 8 stop before
    the dry run and send nothing. Any `execute` that is not for run 1 or 2 is a finding: stop and
    investigate before anything else.
+   Without run 1 (2026-12-29) the history has `dry-run` 2, `execute` 1 and `verify` 1.
    The command history is kept 30 days.
 
 2. **Negative checks** (reader, then the owner for the denied call). Save them in `$OUT/negative/`:
@@ -755,7 +758,8 @@ without a cache (`ReadKillSwitch`), so the order is exact.
      --parameters Step=restart-backup-timer,Mode=dry-run 2>&1 | tee .scratch/denied.txt
    ```
 
-   Expect `AccessDeniedException` (an explicit deny on `rl-runbook`). Check that no command appeared:
+   Expect `AccessDeniedException` (an explicit deny on `rl-runbook`). On 2026-12-29 the answer named the
+   instance instead of the explicit deny (`results/approval/2026-12-29/negative/`). Check that no command appeared:
    the SSM history of step 1 above must still show no `rl-runbook` command from this time. Save only
    the error class and the action, with the ARNs reduced:
 

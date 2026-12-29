@@ -7,8 +7,9 @@ never the agent. Every state leaves a record in a bucket with Object Lock.
 Status (2026-12-25): everything that needs no AWS is written and merged (pull requests up to #46), and
 `bootstrap/` and `infra-approval/` are applied.
 Update (2026-12-29): runs 2 to 8 of Phase 6 are done and recorded in `results/approval/`; run 1 is not
-(the agent answered `no_action` for the stopped backup). Open: session cost and
-removal (README.md). Session A started 2026-12-16
+(the agent answered `no_action` for the stopped backup). Open: the removal of the lab, the
+unticked items of section 4 and a permission of `rl-plan` (open point 7). What was not done in the runs
+is listed in README.md, "Not done". Session A started 2026-12-16
 (owner's go-ahead). The tree is a copy of `project47` at
 `ba1c969` (= `project46` at `6a35da8`) with a fresh history, as `project47` started from
 `project46`. Brief 7 work still lands in `project47` until that brief ends; it is brought over in
@@ -67,7 +68,9 @@ Written with tests, without AWS:
   Nobody decided; the executions end by the 30-minute timeout. Open: `tools/list` on the live
   gateway as `rl-agent`, and a live proposal from the agent. The runtime `rl_agent` exists (endpoint
   `live` at version 2, READY, checked 2026-12-22), but the agent does not call
-  `proposal___submit_proposal` yet (the comment above `OPTIONAL_TOOLS` in `agent/mcp_client.py`).
+  `proposal___submit_proposal` yet (the comment above `OPTIONAL_TOOLS` in `agent/mcp_client.py`). *(2026-12-29:
+  live proposals exist since 2026-12-27, open point 17; no `tools/list` listing was saved, README.md,
+  "Not done".)*
 - Phase 5: `tools/approve.py` with tests (same hash as the workflow; markers for ESC, CR, bidi).
   First live use (2026-12-22, run by the owner, checked read-only): `list`, `show` and `reject` as
   `rl-approver` on a dev proposal from `python -m agent.propose c001`. The rejection left
@@ -85,7 +88,8 @@ Written with tests, without AWS:
   CloudTrail event of the approval call in `tools/audit_pack.py` (management events, Event
   history); `tools/open_pr.py` (revert only, SHA must be in the `k8s_release` evidence).
 - Phase 7, the parts without runs: `docs/oversight.md`, ADR 0008, `tools/audit_pack.py`. Open:
-  the README run table and the session cost (after Phase 6).
+  the README run table and the session cost (after Phase 6). *(2026-12-29: the table is
+  filled; the cost was not read.)*
 - 2026-12-23, in the repository only: `tools/redact_ssm_commands.py` no longer turns runs of 12 zeros
   into `<ACCOUNT_ID>` when its input names no account (the first record's `prev_sha256`), so step 7 of
   the run book runs it over a pack's records again; `tools/apply.py` refuses `infra/` and
@@ -136,6 +140,8 @@ Open points found while preparing it (each from reading the code; check before r
    owner's admin identity can start executions). One sentence in `docs/oversight.md`. *Done (2026-12-21).*
 7. `rl-approver` has no `states:Describe*` although decision W5 says it reads the execution; `rl-plan`
    has no `ssm:ListCommands` and no `states:DescribeExecution`. The run book reads with `--profile default`.
+   *(2026-12-29: still so. `rl-plan` also lacks `states:ListStateMachineVersions`, which a plan of
+   `infra-approval/` needs: an open permissions change.)*
 8. `approve.py --profile` is a top-level option and goes before the sub-command; the MFA prompt may not
    appear under WSL interop (the run book has a PowerShell fallback).
 9. Files under `results/gateway/` use `<account>`; `CLAUDE.md` says `<ACCOUNT_ID>`. *Decided
@@ -168,7 +174,7 @@ Open points found while preparing it (each from reading the code; check before r
     for `RlLiveTarget = true` since 2026-12-23 (`project47`, step 13), and the workflow, since open
     point 13, for `Project = project44`.*
 12. The drill and agent commands of Briefs 3, 4 and 7 are placeholders in the run book (`<drill start>`,
-    `<drill reset>`, `<agent run>`).
+    `<drill reset>`, `<agent run>`). *(The drill commands are in `docs/runs.md`, step 2.)*
 13. The node tag. *Decided 2026-12-23 (owner), in the repository: a variable `node_tag`, default
     `project44`, in `bootstrap/` and `infra-approval/`, for the write path only. `approval/check.py`
     looks for the one running instance with `Project = <node_tag>` (`NODE_TAG`; a missing or malformed
@@ -209,7 +215,8 @@ Open points found while preparing it (each from reading the code; check before r
     minutes after `disk-full`. `<agent run>` is `tools/triage.py` of `project47` with `--alert`, run by the owner; it
     records the answer under `results/agent/` and prints no proposal ID (open point 17). The alert names
     differ: Brief 4 says `BackupTooOld`, the lab's cases say `DatabaseBackupStale`; check which one the
-    agent is given before run 1.
+    agent is given before run 1. *(Runs: the live records carry
+    `NodeFilesystemAlmostFull`. No record shows which name the agent was given in run 1.)*
 16. The evidence of run 1. `rl-evidence` answers `backup_status` with `kubectl get cronjobs,jobs` only
     (`infra/documents/rl-evidence.yaml`), while Brief 4's backup is the systemd timer `rl-backup.timer`
     (`project44`, ADR 0004). The evidence of the `silent-stop` run therefore says nothing about the
@@ -229,7 +236,7 @@ Open points found while preparing it (each from reading the code; check before r
     `/var/lib/rl-backup/runs.jsonl` and the `rl_backup_` metrics, and its test allows `systemctl show`
     and no other sub-command; `a399ca2` measures a late backup by its schedule in the run book. The
     document `rl-evidence` in AWS is at version 2 with that step. Whether the agent proposes from it is
-    what run 1 shows.*
+    what run 1 shows.* *(Run 1: the agent did not propose; it answered `no_action`, README.md.)*
 17. The live proposal. The agent of `project47` does not call `proposal___submit_proposal`, and the
     model is never offered it (the comment above `OPTIONAL_TOOLS` in `agent/mcp_client.py`, `project47`
     at `6df9957`). No `live` proposal can exist, and runs 1 to 5 and both extra runs wait for one.
@@ -331,8 +338,8 @@ test) and the code without AWS. No approval happens in GitHub, and the AI assist
 | Brief 6, `bootstrap/` | role templates, golden files, `tests/roles.tftest.hcl` rules (no wildcard actions, `"*"` only for listed actions with `aws:RequestedRegion`, `s3:ResourceAccount` on every S3 statement), `tools/update_golden.py`, `tools/check_golden.py` | done |
 | Brief 6, `infra/` | evidence bucket and its key layout; the cases gateway; Session B: the live gateway, the policy engine, the kill switch | done (state under `project47/`): `rl-tools-cases` and `rl-tools-live` READY, the policy engine `rl_tools` ACTIVE, the kill switch `/rl/agent/enabled` present (checked 2026-12-22) |
 | Brief 6, tools | `tools/package_lambda.py` (reproducible zip, standard-library check), `tools/apply.py` (owner's apply) | done |
-| Brief 7 | `rl-agent` on the live gateway; `rl-operator` in `bootstrap/` | `rl-operator`: done, with no takeover (open point 11): Brief 7's own role, in `bootstrap/` since the port of 2026-12-21, with Brief 8's Deny part since 2026-12-22. `rl-agent`: the runtime `rl_agent` exists, endpoint `live` at version 2 (READY, checked 2026-12-22). Open: a live proposal, because the agent does not call `proposal___submit_proposal` yet (`agent/mcp_client.py`, the comment above `OPTIONAL_TOOLS`) |
-| Briefs 3–4 | Brief 4's node, tag `Project = project44` (`node_tag`, open point 13), `rl-backup.timer` and `rl-backup.service`, the drills "deleted file held open" and `silent-stop`, documents `rl-drill` and `rl-evidence` | open: Brief 4's node was not running on 2026-12-23 (Brief 3's `project43` node was, for part of the morning); the live tool reads it once it carries `RlLiveTarget = true` (open point 13, done in `project47`); open points 14 and 15 |
+| Brief 7 | `rl-agent` on the live gateway; `rl-operator` in `bootstrap/` | `rl-operator`: done, with no takeover (open point 11): Brief 7's own role, in `bootstrap/` since the port of 2026-12-21, with Brief 8's Deny part since 2026-12-22. `rl-agent`: the runtime `rl_agent` exists, endpoint `live` at version 2 (READY, checked 2026-12-22). Live proposals since 2026-12-27 (open point 17) |
+| Briefs 3–4 | Brief 4's node, tag `Project = project44` (`node_tag`, open point 13), `rl-backup.timer` and `rl-backup.service`, the drills "deleted file held open" and `silent-stop`, documents `rl-drill` and `rl-evidence` | used in the disk runs of 2026-12-27 to 29; the `silent-stop` run is not done (README.md) |
 
 **Order.** Phases 1–3 and 5 need none of the open items and start now. Phase 4 needs Brief 6
 Session B. Phase 6 needs Briefs 3, 4 and 7. When Brief 7 ends, its tree comes over in one pull
@@ -441,15 +448,15 @@ The AI never does these.
 
 ### Before Phase 1
 - [ ] Decide what happens to the `aws_devops` keys (section 1). Finished exercise: deactivate, then delete the three access keys and the GitHub secrets. Still in use: move `aws_devops` to the OIDC provider of `projekt41` first.
-- [ ] Create the public repository `pdobesh/project48` with the ruleset `main-protection`, after a PASS of the security agent. After the first green run, add `checks` as a required status check.
-- [ ] An IAM user for approvals with a virtual MFA device (or the existing admin user with MFA). Its ARN goes into `bootstrap/terraform.tfvars` as `approver_principal_arns`. *(2026-12-17: the owner chose no MFA for this lab: `approver_require_mfa = false` in the tfvars; the approver is the existing admin user. See `docs/oversight.md`.)*
+- [x] Create the public repository `pdobesh/project48` with the ruleset `main-protection`, after a PASS of the security agent. After the first green run, add `checks` as a required status check.
+- [x] An IAM user for approvals with a virtual MFA device (or the existing admin user with MFA). Its ARN goes into `bootstrap/terraform.tfvars` as `approver_principal_arns`. *(2026-12-17: the owner chose no MFA for this lab: `approver_require_mfa = false` in the tfvars; the approver is the existing admin user. See `docs/oversight.md`.)*
 
 ### During the work
-- [ ] Review and apply the permissions pull request in `bootstrap/` (Phase 1).
-- [ ] Add `[profile rl-approver]` with `mfa_serial` to `~/.aws/config` (Terraform prints the block). *(2026-12-22: added from `terraform output -raw aws_config_snippet` in `bootstrap/`, without `mfa_serial` as MFA is off.)*
-- [ ] Apply `infra-approval/` as `rl-apply` (Phases 2–4).
-- [ ] The six runs of Phase 6. The owner types every `--reason`.
-- [ ] Read the session cost in Billing the next day.
+- [x] Review and apply the permissions pull request in `bootstrap/` (Phase 1).
+- [x] Add `[profile rl-approver]` with `mfa_serial` to `~/.aws/config` (Terraform prints the block). *(2026-12-22: added from `terraform output -raw aws_config_snippet` in `bootstrap/`, without `mfa_serial` as MFA is off.)*
+- [x] Apply `infra-approval/` as `rl-apply` (Phases 2–4).
+- [ ] The six runs of Phase 6. The owner types every `--reason`. *(2026-12-29: runs 2 to 6 and the extras 7 and 8; run 1 not done.)*
+- [ ] Read the session cost in Billing the next day. *(2026-12-29: the owner chose not to.)*
 - [ ] Decide the guard-rail notes of the doc review of 2026-12-22. Claude changes `CLAUDE.md`,
   `.claude/` and the security agent's prompt only when asked. `.claude/settings.json` has no deny for
   `tools/open_pr.py`, `python -m agent.propose` or `tools/kill_switch.py`. Its patterns for the
@@ -465,10 +472,11 @@ The AI never does these.
   has no IAM write but `iam:PassRole`, while it also holds `iam:CreateServiceLinkedRole`, and that
   every S3 statement carries `s3:ResourceAccount`, while the Deny statements carry none. The security
   agent's prompt still says that `rl-approver` has MFA and that `rl-operator` may send `rl-drill` and
-  `rl-evidence`.
+  `rl-evidence`. *(2026-12-29: the wording in `CLAUDE.md` and in the security agent's prompt is unchanged,
+  and `approver_require_mfa` stayed `false` for the runs.)*
 
 ### After the brief
-- [ ] Remove the lab: wait 7 days and destroy, or destroy as `rl-apply` with `audit_force_destroy = true` (governance bypass). Record which one in the README.
+- [ ] Remove the lab: wait 7 days and destroy, or destroy as `rl-apply` with `audit_force_destroy = true` (governance bypass). Record which one in the README. *(Decided 2026-12-29: wait, and destroy from 2027-01-06.)*
 
 ---
 
@@ -563,14 +571,14 @@ README table and cost; "one person holds every role here: role separation is sho
 
 ## 7. Acceptance checks and how each is proven
 
-| Check | Proof |
-|---|---|
-| Six runs recorded; README table | Phase 6 table; time to decision from the records |
-| After a rejection, a timeout and a `dev` proposal nothing was executed | SSM command history |
-| An approval with a wrong `--shown` hash executes nothing | the first extra run and its audit records |
-| Graph test and SSM parameter test green in CI | `checks.yml`, required by the ruleset |
-| Negative checks saved | `results/approval/<date>/negative/` |
-| Cost of the session recorded | section 8 with real counts, plus Billing |
+| Check | Proof | Result (2026-12-29) |
+|---|---|---|
+| Six runs recorded; README table | Phase 6 table; time to decision from the records | **Partly:** runs 2 to 6 and the two extra runs; run 1 not done |
+| After a rejection, a timeout and a `dev` proposal nothing was executed | SSM command history | `results/approval/2026-12-29/ssm-commands.json`: one `execute`, of run 2; runs 3, 4 and 5 sent nothing, run 6 its dry run only |
+| An approval with a wrong `--shown` hash executes nothing | the first extra run and its audit records | `results/approval/2026-12-27/run-7/`: `hash_mismatch`, no command |
+| Graph test and SSM parameter test green in CI | `checks.yml`, required by the ruleset | `checks` green on `main` at `8fc385b`, required by `main-protection` |
+| Negative checks saved | `results/approval/<date>/negative/` | `results/approval/2026-12-29/negative/`; the real `send-command` shows a refusal, not the explicit deny |
+| Cost of the session recorded | section 8 with real counts, plus Billing | **Not done** |
 
 ---
 
@@ -610,12 +618,12 @@ received 09:26:13.300Z, outcome 09:28:16.379Z, `{"decision": "timeout", "action"
 | The approver does not see the dry-run output before `Execute` (the brief's order) | The dry run is a machine gate; its output is in the audit record; `docs/oversight.md` says so. |
 | `release-deleted-file` truncates a file it should not | Fixed prefixes and size limit in the document; dry run lists candidates; no input from the proposal. |
 | The task token leaks (table, execution history) | Not a secret, and nothing claims it is. The control is who holds `SendTaskSuccess`. |
-| The exact error name of "invocation does not exist" | Both spellings in the `Retry`; confirmed on the first run. |
+| The exact error name of "invocation does not exist" | Both spellings in the `Retry`; confirmed on the first run. *Not exercised in run 2 (no task failed), so not confirmed.* |
 | JSONata details (top-level `Assign` in a Choice, undefined variables) | `Init` assigns every variable; defaults go through `Pass` states; `tools/check_state_machine.py` validates the syntax before the apply. Expressions evaluated on data are first seen in the runs. |
-| The timeout stays at 120 s after run 5 | `terraform test` asserts the default; Phase 6 ends with a clean plan. |
+| The timeout stays at 120 s after run 5 | `terraform test` asserts the default; Phase 6 ends with a clean plan. *Read back 1800 on 2026-12-29; the clean plan was not saved.* |
 | One person holds every role | Stated in the README; MFA on `rl-approver` separates the human from the tools on the laptop. The owner turned MFA off for this lab (2026-12-17), so the README and `docs/oversight.md` say the approval is a procedure there. |
 | AgentCore tool schemas carry no `null`, `enum` or `const` | Confirmed on the first Phase 4 run (2026-12-21): the gateway refused `revert_commit: null` ("null found, string expected") before the function ran. Since then the three nullable fields (`alert`, `runbook_step`, `revert_commit`; `rl_common.schema.NULLABLE_FIELDS`) are optional in `tool.json`, a caller leaves them out when they are null, and the function puts them back as null (`rl_common.proposal.with_nulls`) before it checks schema 2 in full. Brief 7's agent must leave them out too when it calls the tool. |
-| `aws:PrincipalArn` of a role with a path | The audit bucket policy names `role/rl/rl-approval-fn`. If a write is refused on the first run, the condition is wrong, not the role: fix the policy, never widen it to a wildcard. |
+| `aws:PrincipalArn` of a role with a path | The audit bucket policy names `role/rl/rl-approval-fn`. If a write is refused on the first run, the condition is wrong, not the role: fix the policy, never widen it to a wildcard. *The functions wrote their records in the runs.* |
 | `rl-apply` misses a permission on the first `infra-approval` apply | As CLAUDE.md says: add exactly the denied action on the narrowest resource, in a new permissions pull request. |
 | The approver's ARN in records carries the account ID | `approve.py` sends the assumed-role ARN; it lands in the table and the audit records. Files under `results/approval/` replace it with `<approver>` and the account with `<ACCOUNT_ID>` before they are committed. |
 | `evals/tests/test_evals.py` needs a commit | It reads the Git SHA of `HEAD`; it fails until the first commit of this repository. |
