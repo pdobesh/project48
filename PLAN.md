@@ -7,7 +7,7 @@ never the agent. Every state leaves a record in a bucket with Object Lock.
 Status (2026-12-25): everything that needs no AWS is written and merged (pull requests up to #46), and
 `bootstrap/` and `infra-approval/` are applied.
 Update (2026-12-29): runs 2 to 8 of Phase 6 are done and recorded in `results/approval/`; run 1 is not
-(the agent answered `no_action` for the stopped backup). Open: negative checks against AWS, session cost,
+(the agent answered `no_action` for the stopped backup). Open: session cost and
 removal (README.md). Session A started 2026-12-16
 (owner's go-ahead). The tree is a copy of `project47` at
 `ba1c969` (= `project46` at `6a35da8`) with a fresh history, as `project47` started from
