@@ -650,6 +650,7 @@ run "shared_parts_and_ci_roles" {
       "arn:aws:bedrock-agentcore:eu-north-1:111122223333:runtime/rl_agent-??????????",
       "arn:aws:bedrock-agentcore:eu-north-1:111122223333:runtime/rl_agent-??????????/runtime-endpoint/live",
       "arn:aws:ssm:eu-north-1:111122223333:parameter/rl/agent/enabled",
+      "arn:aws:ssm:eu-north-1:111122223333:parameter/rl/drill/tool-fault",
     ])
     error_message = "The agent part of rl-operator names the runtime, its endpoint live and the kill switch parameter, nothing else."
   }
