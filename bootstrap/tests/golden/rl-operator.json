@@ -28,6 +28,15 @@
         },
         {
           "Action": [
+            "ssm:GetParameter",
+            "ssm:PutParameter"
+          ],
+          "Effect": "Allow",
+          "Resource": "arn:aws:ssm:eu-north-1:111122223333:parameter/rl/drill/tool-fault",
+          "Sid": "DrillToolFaultHook"
+        },
+        {
+          "Action": [
             "ssm:SendCommand",
             "ssm:CreateDocument",
             "ssm:UpdateDocument",
