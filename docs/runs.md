@@ -9,9 +9,8 @@ Phase 6 needs Briefs 3, 4 and 7, Brief 6 Session B and Phase 4 of this brief. Ph
 approval has run only on dev proposals from `python -m agent.propose c001` (PLAN.md, progress notes,
 Phases 3 to 5): on 2026-12-21 and 2026-12-22 some ended by the 30-minute timeout, and on 2026-12-22 one
 was rejected with `tools/approve.py` and its pack checked with `tools/audit_pack.py`. What they showed
-is in step 4, run 6 and "Notes on the tools". None of runs 1 to 8 has been done yet, so the rest of
-this file is still written from the code, not from a run. Where the first real run shows something
-different, fix this file in the same pull request as the results.
+is in step 4, run 6 and "Notes on the tools". Runs 2 to 8 were done from 2026-12-27 to 2026-12-29;
+run 1 was not, because the agent answered `no_action` (README.md, "What the runs showed").
 
 Contents: [Conventions](#conventions) - [Before run 1](#before-run-1) -
 [The procedure of every run](#the-procedure-of-every-run) - [Runs 1 to 8](#the-runs) -
@@ -222,24 +221,25 @@ The last command shows the commands sent so far, so that you can tell new ones f
 **2. Make the fault** (operator): `<drill start>` for the run's drill, and check that the alert fires
 as in Brief 4. A session of `project44` must be running (`python3 tools/session.py start` there; its
 reaper removes the node at 23:00 and 02:00 UTC). These functions run the drills from WSL bash, once
-per terminal tab. They use WSL `aws` and `project44`'s operator profile, and nobody has run them yet:
+per terminal tab. They use `aws.exe` (WSL has no `aws` here) and `project44`'s operator profile, which must
+be in the Windows `~/.aws/config`:
 
 ```bash
 node() {  # node <document> <parameters>
   local a="--profile project44-rl-operator --region eu-north-1" id cmd st
-  id=$(aws ec2 describe-instances $a --filters Name=tag:Project,Values=project44 \
-    Name=instance-state-name,Values=running --query 'Reservations[].Instances[].InstanceId' --output text)
+  id=$(aws.exe ec2 describe-instances $a --filters Name=tag:Project,Values=project44 \
+    Name=instance-state-name,Values=running --query 'Reservations[].Instances[].InstanceId' --output text | tr -d '\r')
   [[ $id == i-* && $id != *[[:space:]]* ]] || { echo "need exactly one running node"; return 1; }
-  cmd=$(aws ssm send-command $a --instance-ids "$id" --document-name "$1" \
-    --parameters "$2" --query Command.CommandId --output text) || return 1
+  cmd=$(aws.exe ssm send-command $a --instance-ids "$id" --document-name "$1" \
+    --parameters "$2" --query Command.CommandId --output text | tr -d '\r') || return 1
   for _ in $(seq 200); do
     sleep 3
-    st=$(aws ssm get-command-invocation $a --command-id "$cmd" --instance-id "$id" \
-      --query Status --output text 2>/dev/null)
+    st=$(aws.exe ssm get-command-invocation $a --command-id "$cmd" --instance-id "$id" \
+      --query Status --output text 2>/dev/null | tr -d '\r')
     case $st in ''|Pending|InProgress|Delayed) ;; *) break ;; esac
   done
   echo "status: $st"
-  aws ssm get-command-invocation $a --command-id "$cmd" --instance-id "$id" \
+  aws.exe ssm get-command-invocation $a --command-id "$cmd" --instance-id "$id" \
     --query StandardOutputContent --output text
 }
 drill() { node project44-rl-drill "Drill=$1,Step=$2"; }

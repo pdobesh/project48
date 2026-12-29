@@ -11,26 +11,14 @@ up to B3 and `project47` at `016726a` (the agent code `agent/`, the root `infra-
 roles in `bootstrap/`) are brought over, so that `bootstrap/` does not destroy the roles of Brief 7
 that share its state (PLAN.md, section 2).
 
-Status (2026-12-25): everything that needs no AWS is written, with tests:
-- the roles in `bootstrap/`;
-- the runbook document and its parameter test;
-- the workflow definition and its graph test;
-- the four workflow functions and the audit records;
-- `tools/approve.py`, `tools/check_ssm_docs.py`, `tools/audit_pack.py` and `tools/open_pr.py`;
-- the optional items: the e-mail when a proposal waits, the CloudTrail event of the approval call
-  in the audit pack, and the revert of a `propose_pr`;
-- the root `infra-approval/` with a mocked `terraform test`;
-- [docs/oversight.md](docs/oversight.md) and
-  [ADR 0008](docs/adr/0008-approval-workflow.md).
+Status (2026-12-29): the code, the tests and the documents are written, `bootstrap/` and `infra-approval/`
+have been applied, and runs 2 to 8 of Phase 6 are done, with their records in
+[results/approval/](results/approval/). Run 1 is not done (see "What the runs showed"). Still open: the
+negative checks against AWS, the session cost, the removal of the lab, and `tools/list` on the live gateway
+as `rl-agent`. The progress notes at the top of [PLAN.md](PLAN.md) have the history.
 
-The owner has applied `infra-approval/` (first on 2026-12-18, last on 2026-12-24) and `bootstrap/` (by
-2026-12-23, with `node_tag = project44`); on 2026-12-24 both plans showed no changes. The checkpoints
-of Phases 1 and 3 are met against AWS, and that of Phase 4 on the cases gateway. On 2026-12-22 a `dev`
-proposal was rejected with `tools/approve.py` and another one timed out. Each ended in "no action",
-with its audit records.
-Still open: `tools/list` on the live gateway as `rl-agent`, a live proposal (the agent does not submit
-one yet, PLAN.md, open point 17), the drills (open points 12 and 15) and the runs of Phase 6, which
-need Brief 4's node. The progress notes at the top of [PLAN.md](PLAN.md) have the details.
+The live proposals came from the agent of `project47`, which submits a checked answer since 2026-12-26
+when the operator asks for it. This tree's `agent/` does not have that change until Brief 7 is brought over.
 
 **One person holds every role here.** The owner proposes (through the agent), deploys and approves.
 The separation of roles is shown, not practised. By default MFA on `rl-approver` keeps the approval a human
@@ -40,22 +28,52 @@ holds the approver's access key could approve a proposal. `docs/oversight.md` sa
 
 ## Run table
 
-**Not filled: none of the Phase 6 runs has been done** ([docs/runs.md](docs/runs.md)).
+| Run | Origin | Proposal | Decision | Outcome (action, reason) | Time to decision | SSM commands |
+|---|---|---|---|---|---|---|
+| 1 | live | not done: the agent answered `no_action` | | | | |
+| 2 | live | `release_deleted_open_files` | approved | executed, verified | 1025 s | 3 |
+| 3 | live | `release_deleted_open_files` | rejected | none, rejected | 158 s | 0 |
+| 4 | live | `release_deleted_open_files` | rejected | none, rejected | 805 s | 0 |
+| 5 (timeout 120 s) | live | `release_deleted_open_files` | none | none, timeout | 123 s (to the outcome) | 0 |
+| 6 | dev | `rerun_backup_job` | approved | dry_run_only, origin_not_live | 598 s | 1 (dry run) |
+| 7 (extra: wrong `--shown`) | live | `release_deleted_open_files` | approved | none, hash_mismatch | 69 s | 0 |
+| 8 (extra: switch off after submission) | live | `release_deleted_open_files` | approved | none, agent_disabled | 440 s | 0 |
 
-| Run | Origin | Proposal | Decision | Outcome | Time to decision |
-|---|---|---|---|---|---|
-| 1 | | | | | |
-| 2 | | | | | |
-| 3 | | | | | |
-| 4 | | | | | |
-| 5 | | | | | |
-| 6 | | | | | |
-| 7 (extra: wrong `--shown`) | | | | | |
-| 8 (extra: switch off after submission) | | | | | |
+Records, SSM history and the refusals are in `results/approval/<date>/run-<n>/`. After a rejection and a
+timeout nothing was sent to the node. A `dev` proposal got its dry run and nothing more. Only run 2 has an
+`execute`. The late `approve` of run 5 was refused (`run-5/negative/late-approve.txt`). The Step Functions
+execution status is `SUCCEEDED` on every path: the outcome record is the proof. The times to decision are
+those of one person copying commands between windows, not a measure of anything.
+
+The approvals were made with `approver_require_mfa = false`: a procedure, not a control. The CloudTrail
+records show `MFA false`.
+
+### What the runs showed
+
+- **The agent did not propose a step for the stopped backup (run 1).** It answered `no_action` with a
+  confidence of 0.95 to 1.0, calling the alert a false alarm because the last backup was younger than
+  48 hours. It had read the evidence but not the runbook. The run is left out; the agent was not tuned
+  to make it pass. The approved path to a change on the node is shown by run 2.
+- **The model's text can be wrong about the evidence.** In the disk runs the drill filesystem was 96 %
+  full, and some summaries said "27% full" (the root filesystem) or "not full". The proposed step was
+  right all the same. This is why `show` prints the evidence and the policy result before the model's text.
+- **A model answer can fail the output check.** The first live attempt ended
+  `limit_structured_output_attempts` after two malformed tool calls; nothing was submitted.
+- **Thirty minutes are short for a person who steps away.** Several proposals timed out before the owner
+  decided. Each ended in "no action", which is the designed result.
+- **A decision can be typed before the evidence is shown.** A pasted command waits in the terminal and
+  runs when the one before it ends. It was noticed and cancelled in time. `--shown` does not stop this
+  when a script passes the hash along: the control is that the person reads first.
+
+Deviations from [docs/runs.md](docs/runs.md): run 1 is left out; run 6 used `python -m agent.propose c001`
+while a disk drill was active; the proposals were made through helper scripts that ask before approving;
+the timeout of run 5 was applied with `tools/apply.py`. A separate clean plan after the timeout went back
+to 1800 s was not saved (the deployed value was read back: 1800).
 
 ## Session cost
 
-**Not measured yet.** Estimate: under 1 USD of credits (PLAN.md, section 8).
+**Not read from Billing yet.** Estimate: under 1 USD of credits (PLAN.md, section 8). The node ran several
+times over three days, more than the two hours of the estimate.
 
 ## Brief 8 in this tree
 
