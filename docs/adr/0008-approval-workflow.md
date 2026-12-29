@@ -68,6 +68,9 @@ One person holds every role.
 
 ## Consequences
 
+- Seen in the runs (2026-12-27 to 29): a human decision took 1 to 17 minutes, several proposals timed out
+  before anyone looked, and in one run the dry run, execute and verify of the disk step took under a minute
+  after the approval.
 - An approval is of the step on the shown evidence, not of a dry-run result. The approver does not
   see the dry-run output before `Execute`. The dry run is a machine gate, and its output is in the
   audit record ([oversight.md](../oversight.md)).

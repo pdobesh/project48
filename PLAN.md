@@ -5,7 +5,10 @@ rejects. Only an approved, pre-defined runbook step runs on the node, and a work
 never the agent. Every state leaves a record in a bucket with Object Lock.
 
 Status (2026-12-25): everything that needs no AWS is written and merged (pull requests up to #46), and
-`bootstrap/` and `infra-approval/` are applied. Phase 6 has not started. Session A started 2026-12-16
+`bootstrap/` and `infra-approval/` are applied.
+Update (2026-12-29): runs 2 to 8 of Phase 6 are done and recorded in `results/approval/`; run 1 is not
+(the agent answered `no_action` for the stopped backup). Open: negative checks against AWS, session cost,
+removal (README.md). Session A started 2026-12-16
 (owner's go-ahead). The tree is a copy of `project47` at
 `ba1c969` (= `project46` at `6a35da8`) with a fresh history, as `project47` started from
 `project46`. Brief 7 work still lands in `project47` until that brief ends; it is brought over in
@@ -243,6 +246,9 @@ Open points found while preparing it (each from reading the code; check before r
     7 days (it conflicts with the live check O2 as written). *The second question is gone: `project47`
     `5114802` leaves the message bodies out of the live gateway's application log. The call itself is
     still open: the agent on `project47` main at `7b073d1` does not call the tool (2026-12-24).*
+    *Closed (2026-12-26): done in `project47` (pull requests 55, 57, 58): the agent's code submits a checked
+    answer when the operator asks; the endpoint `live` serves runtime version 5. The first `live` proposal
+    was made on 2026-12-27.*
 18. `bootstrap/` from `project47`. Its `bootstrap/` has none of the four Brief 8 roles, and the
     state is shared: a plan there destroys them and changes back what Brief 8 changed in `rl-apply`,
     `rl-plan`, the gateway roles and `rl-operator`, and the `project47` step 13 port in
@@ -586,7 +592,9 @@ README table and cost; "one person holds every role here: role separation is sho
 ## 9. Understanding check — drafts
 
 1. **Who can change the node through this workflow, and what must happen first?** Only `rl-approval-flow`, only through `rl-runbook`, only after a decision by `rl-approver`. With MFA off in this lab, that a human made it is a procedure, not a control. Three independent controls: IAM (the agent, triage and operator roles cannot send the runbook or a task result; the operator has an explicit deny), the workflow structure (`SendExecute` only behind the approval, the hash, the kill switch, the dry run and the live origin; the graph test guards it at merge), and the document (two fixed steps, `allowedValues`, pinned hash). Beyond them: the apply role (definition, document, function code) and the account administrator (also the roles).
-2. **What happens when nobody answers?** `WaitForDecision` ends with `States.Timeout`; `RecordOutcome` writes decision `timeout`, action `none`. *(Paste the record of run 5.)*
+2. **What happens when nobody answers?** `WaitForDecision` ends with `States.Timeout`; `RecordOutcome` writes decision `timeout`, action `none`. Run 5 (2026-12-29, timeout applied as 120 s):
+received 09:26:13.300Z, outcome 09:28:16.379Z, `{"decision": "timeout", "action": "none", "reason": "timeout"}`,
+`data.decision` `{}`, `count` 2; a later `approve` was refused.
 3. **Why does the approver send a hash?** It binds the decision to a version of the change request: if the evidence or record differs between what was shown and what the workflow renders, or a hash from one ID is used for another, it ends in "no action". It does not prove that the approver ran or read `show`: the stored hash is readable in the table.
 4. **Why validate again and read the kill switch again?** Each boundary checks for itself: anyone who can start an execution bypasses the function, and time passes before the decision (30 minutes by default, 60 at most). `Validate` cannot check the origin, which comes from the execution input: IAM is the control there.
 5. **Who can bypass or edit the audit record?** `rl-apply` (governance bypass, delete, the bucket policy, and the code of the function that writes the records); the account administrator by assuming `rl-apply`, by changing roles or code, or as the root user, whom S3 lets change a bucket policy that denies it (`docs/oversight.md`). Versioning and the hash chain make a change visible, not impossible. In a company: compliance mode, a separate log account, an organisation trail with log file validation, a two-person rule, an approver who is not the deployer.
