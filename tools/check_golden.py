@@ -185,6 +185,7 @@ CASES = [
     ("rl-plan", "s3:BypassGovernanceRetention", f"{AUDIT}/audit/2026-12-20/live-x/000-received.json", OWN, "implicitDeny"),
     ("rl-plan", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-plan", "states:StartExecution", APPROVAL, [], "implicitDeny"),
+    ("rl-plan", "states:ListStateMachineVersions", APPROVAL, [], "allowed"),
     ("rl-agent", "ssm:SendCommand", RUNBOOK, [], "implicitDeny"),
     ("rl-agent", "states:SendTaskSuccess", "*", IN_REGION, "implicitDeny"),
     ("rl-agent", "states:StartExecution", APPROVAL, [], "implicitDeny"),
