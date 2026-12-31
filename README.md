@@ -75,6 +75,10 @@ the timeout of run 5 was applied with `tools/apply.py`. `tools/check_ssm_docs.py
 `rl-runbook` matches the repository; `rl-evidence` differs, because it is applied from `project47` and this
 tree still has the older copy.
 
+The clean plan after the timeout went back to 1800 was taken late, on 2026-12-31: `rl-plan` lacked
+`states:ListStateMachineVersions` until then. It shows "No changes"
+([clean-plan.txt](results/approval/2026-12-29/negative/clean-plan.txt)).
+
 ## Not done
 
 - **Run 1** (the approved restart of the backup timer): the agent proposed no step (above). Five of the six
@@ -84,9 +88,6 @@ tree still has the older copy.
   Cedar permit, the proposal rules, rendering, `tools/open_pr.py`).
 - **Run 8, second half.** A new submission with the switch off was not tried against AWS. The refusal
   (`agent_disabled`) has a unit test (`gateway/tests/test_proposal_handler.py`).
-- **The clean plan after the timeout went back to 1800.** Not saved; the deployed value was read back (1800).
-  Tried on 2026-12-29: as `rl-plan` the plan fails, because the role lacks `states:ListStateMachineVersions`;
-  with the read-only user it did not finish in ten minutes on this laptop and was stopped.
 - **`tools/list` on the live gateway as `rl-agent`.** No listing was saved: only the running agent can assume
   that role. The agent submitted the live proposals of runs 2 to 5, 7 and 8 through the live gateway, so the
   tool is there for it.

@@ -76,7 +76,7 @@ results/approval/
       ci-apply.txt                the rl-ci-apply row, read from the bucket policy
       summary.md                  what these files show and what they do not
       clean-plan.txt              the last lines of the plan after the timeout went back to 1800
-                                  (not saved for these runs, ../../README.md, "Not done")
+                                  (for these runs taken late, on 2026-12-31)
 ```
 
 `run-N/summary.md` starts with this block (fill it from the records, not from memory):
