@@ -7,8 +7,8 @@ never the agent. Every state leaves a record in a bucket with Object Lock.
 Status (2026-12-25): everything that needs no AWS is written and merged (pull requests up to #46), and
 `bootstrap/` and `infra-approval/` are applied.
 Update (2026-12-29): runs 2 to 8 of Phase 6 are done and recorded in `results/approval/`; run 1 is not
-(the agent answered `no_action` for the stopped backup). Open: the removal of the lab, the
-unticked items of section 4 and a permission of `rl-plan` (open point 7). What was not done in the runs
+(the agent answered `no_action` for the stopped backup). Open: the removal of the lab and the
+unticked items of section 4. What was not done in the runs
 is listed in README.md, "Not done". Session A started 2026-12-16
 (owner's go-ahead). The tree is a copy of `project47` at
 `ba1c969` (= `project46` at `6a35da8`) with a fresh history, as `project47` started from
@@ -140,8 +140,8 @@ Open points found while preparing it (each from reading the code; check before r
    owner's admin identity can start executions). One sentence in `docs/oversight.md`. *Done (2026-12-21).*
 7. `rl-approver` has no `states:Describe*` although decision W5 says it reads the execution; `rl-plan`
    has no `ssm:ListCommands` and no `states:DescribeExecution`. The run book reads with `--profile default`.
-   *(2026-12-29: still so. `rl-plan` also lacks `states:ListStateMachineVersions`, which a plan of
-   `infra-approval/` needs: an open permissions change.)*
+   *(2026-12-29: still so. 2026-12-31: `rl-plan` got `states:ListStateMachineVersions`, which a plan
+   of `infra-approval/` needs.)*
 8. `approve.py --profile` is a top-level option and goes before the sub-command; the MFA prompt may not
    appear under WSL interop (the run book has a PowerShell fallback).
 9. Files under `results/gateway/` use `<account>`; `CLAUDE.md` says `<ACCOUNT_ID>`. *Decided
@@ -620,7 +620,7 @@ received 09:26:13.300Z, outcome 09:28:16.379Z, `{"decision": "timeout", "action"
 | The task token leaks (table, execution history) | Not a secret, and nothing claims it is. The control is who holds `SendTaskSuccess`. |
 | The exact error name of "invocation does not exist" | Both spellings in the `Retry`; confirmed on the first run. *Not exercised in run 2 (no task failed), so not confirmed.* |
 | JSONata details (top-level `Assign` in a Choice, undefined variables) | `Init` assigns every variable; defaults go through `Pass` states; `tools/check_state_machine.py` validates the syntax before the apply. Expressions evaluated on data are first seen in the runs. |
-| The timeout stays at 120 s after run 5 | `terraform test` asserts the default; Phase 6 ends with a clean plan. *Read back 1800 on 2026-12-29; the clean plan was not saved.* |
+| The timeout stays at 120 s after run 5 | `terraform test` asserts the default; Phase 6 ends with a clean plan. *Read back 1800 on 2026-12-29; the clean plan followed on 2026-12-31.* |
 | One person holds every role | Stated in the README; MFA on `rl-approver` separates the human from the tools on the laptop. The owner turned MFA off for this lab (2026-12-17), so the README and `docs/oversight.md` say the approval is a procedure there. |
 | AgentCore tool schemas carry no `null`, `enum` or `const` | Confirmed on the first Phase 4 run (2026-12-21): the gateway refused `revert_commit: null` ("null found, string expected") before the function ran. Since then the three nullable fields (`alert`, `runbook_step`, `revert_commit`; `rl_common.schema.NULLABLE_FIELDS`) are optional in `tool.json`, a caller leaves them out when they are null, and the function puts them back as null (`rl_common.proposal.with_nulls`) before it checks schema 2 in full. Brief 7's agent must leave them out too when it calls the tool. |
 | `aws:PrincipalArn` of a role with a path | The audit bucket policy names `role/rl/rl-approval-fn`. If a write is refused on the first run, the condition is wrong, not the role: fix the policy, never widen it to a wildcard. *The functions wrote their records in the runs.* |

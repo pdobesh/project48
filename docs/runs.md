@@ -564,7 +564,8 @@ apply to hide it. The one-liner of "Before run 1" prints `1800` again. Save the 
 clean plan in `$OUT/negative/clean-plan.txt` (first `mkdir -p "$OUT/negative"`) after replacing any account ID (`sed
 's/[0-9]\{12\}/<ACCOUNT_ID>/g'`) and reading the file.
 
-Found on 2026-12-29: as `rl-plan` this plan fails, because the role lacks `states:ListStateMachineVersions`.
+Until 2026-12-31 `rl-plan` lacked `states:ListStateMachineVersions` and this plan failed; `bootstrap/`
+grants it now.
 
 ### Run 6: dev, any, approve, stops after the dry run
 

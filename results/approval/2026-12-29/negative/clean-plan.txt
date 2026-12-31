@@ -1,0 +1,15 @@
+# terraform plan -lock=false -detailed-exitcode in infra-approval/, profile rl-plan
+# taken 2026-12-31 (UTC), main at a73ecd7; the last lines only, account IDs replaced
+aws_lambda_function.proposal["dev"]: Refreshing state... [id=rl-proposal-dev]
+aws_bedrockagentcore_gateway_target.proposal["cases"]: Refreshing state... [name=proposal]
+aws_bedrockagentcore_gateway_target.proposal["live"]: Refreshing state... [name=proposal]
+aws_s3_bucket_object_lock_configuration.audit: Refreshing state... [id=rl-audit-<ACCOUNT_ID>-eu-north-1]
+aws_s3_bucket_lifecycle_configuration.audit: Refreshing state... [id=rl-audit-<ACCOUNT_ID>-eu-north-1]
+aws_bedrockagentcore_policy.proposal["live_submit_proposal"]: Refreshing state... [name=live_submit_proposal]
+aws_bedrockagentcore_policy.proposal["cases_submit_proposal"]: Refreshing state... [name=cases_submit_proposal]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.
+exit 0
