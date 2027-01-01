@@ -11,6 +11,9 @@ up to B3 and `project47` at `016726a` (the agent code `agent/`, the root `infra-
 roles in `bootstrap/`) are brought over, so that `bootstrap/` does not destroy the roles of Brief 7
 that share its state (PLAN.md, section 2).
 
+**The brief is closed (2027-01-01).** What was not done stays listed under "Not done". One task is left, the
+removal of the lab (see "Removal").
+
 Status (2026-12-29): the code, the tests and the documents are written, `bootstrap/` and `infra-approval/`
 have been applied, and runs 2 to 8 of Phase 6 are done, with their records in
 [results/approval/](results/approval/). The negative checks are in
@@ -104,6 +107,10 @@ section 8). The node ran several times over three days, more than the two hours 
 
 **Not removed yet.** Decided on 2026-12-29: wait until the Object Lock of the last audit records has expired
 (7 days, so from 2027-01-06) and then destroy, without the governance bypass.
+
+Checked on 2027-01-01: other work still uses the lab (three `dev` executions of `rl-approval` on 2026-12-31),
+so the owner's condition for closing it early, that nothing uses it, is not met. Before the destroy, check
+again that nothing uses it.
 
 ## Brief 8 in this tree
 

@@ -4,6 +4,9 @@ A proposal from the agent becomes a change request. A human sees the evidence an
 rejects. Only an approved, pre-defined runbook step runs on the node, and a workflow role runs it,
 never the agent. Every state leaves a record in a bucket with Object Lock.
 
+**Closed (2027-01-01).** The unticked items of section 4 stay as they are. The one task left is the removal
+of the lab, not before 2027-01-06 and only when nothing else uses it (README.md, "Removal").
+
 Status (2026-12-25): everything that needs no AWS is written and merged (pull requests up to #46), and
 `bootstrap/` and `infra-approval/` are applied.
 Update (2026-12-29): runs 2 to 8 of Phase 6 are done and recorded in `results/approval/`; run 1 is not
@@ -473,7 +476,8 @@ The AI never does these.
   every S3 statement carries `s3:ResourceAccount`, while the Deny statements carry none. The security
   agent's prompt still says that `rl-approver` has MFA and that `rl-operator` may send `rl-drill` and
   `rl-evidence`. *(2026-12-29: the wording in `CLAUDE.md` and in the security agent's prompt is unchanged,
-  and `approver_require_mfa` stayed `false` for the runs.)*
+  and `approver_require_mfa` stayed `false` for the runs.)* *(2027-01-01: the wording in `CLAUDE.md` and in
+  the security agent's prompt is fixed, at the owner's request.)*
 
 ### After the brief
 - [ ] Remove the lab: wait 7 days and destroy, or destroy as `rl-apply` with `audit_force_destroy = true` (governance bypass). Record which one in the README. *(Decided 2026-12-29: wait, and destroy from 2027-01-06.)*
