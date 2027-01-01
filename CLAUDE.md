@@ -76,11 +76,12 @@ This repository is **public**. Every commit on every branch is published and sta
 - No wildcard in an action, ever. `"Resource": "*"` only for the actions listed in
   `bootstrap/tests/roles.tftest.hcl`, each with a region condition, plus `states:SendTaskSuccess`
   and `states:SendTaskFailure` in `rl-approver` (they have no resource type).
-- Every S3 statement carries `s3:ResourceAccount`; code passes `ExpectedBucketOwner`.
+- Every S3 `Allow` statement carries `s3:ResourceAccount`, except one with only `s3:CreateBucket`; code passes `ExpectedBucketOwner`.
 - When an apply fails on a missing permission: add exactly the denied action on the narrowest
   resource, in a new permissions pull request. Never widen a role to make an apply pass.
 - `rl-apply` has no IAM write except `iam:PassRole` on `role/rl/*` to Lambda, AgentCore and Step
-  Functions.
+  Functions, and `iam:CreateServiceLinkedRole` for the AgentCore Runtime identity service-linked role
+  only.
 - `lambda:InvokeFunction` belongs to the gateway roles and to `rl-approval-flow` only
   (`bootstrap/tests/roles.tftest.hcl`).
 
